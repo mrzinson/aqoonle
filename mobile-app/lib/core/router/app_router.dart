@@ -1,0 +1,79 @@
+import 'package:flutter/cupertino.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../features/auth/presentation/login_screen.dart';
+import '../../features/auth/presentation/whatsapp_verify_screen.dart';
+import '../../features/chat/presentation/chat_screen.dart';
+import '../../features/exams/presentation/exams_screen.dart';
+import '../../features/library/presentation/library_screen.dart';
+import '../../features/onboarding/presentation/curriculum_screen.dart';
+import '../../features/onboarding/presentation/grade_screen.dart';
+import '../../features/profile/presentation/profile_screen.dart';
+
+class AppRoutes {
+  static const String login = '/login';
+  static const String whatsappVerify = '/whatsapp-verify';
+  static const String onboardingCurriculum = '/onboarding/curriculum';
+  static const String onboardingGrade = '/onboarding/grade';
+  static const String chat = '/chat'; // Main Home Screen
+  static const String library = '/library';
+  static const String exams = '/exams';
+  static const String profile = '/profile';
+}
+
+final GoRouter appRouter = GoRouter(
+  initialLocation: AppRoutes.chat, // Default entry, can route to login if unauthenticated
+  routes: [
+    GoRoute(
+      path: AppRoutes.chat,
+      pageBuilder: (context, state) => const CupertinoPage(
+        child: ChatScreen(),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.login,
+      pageBuilder: (context, state) => const CupertinoPage(
+        child: LoginScreen(),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.whatsappVerify,
+      pageBuilder: (context, state) {
+        final phone = state.extra as String? ?? '+252610000000';
+        return CupertinoPage(
+          child: WhatsAppVerifyScreen(phone: phone),
+        );
+      },
+    ),
+    GoRoute(
+      path: AppRoutes.onboardingCurriculum,
+      pageBuilder: (context, state) => const CupertinoPage(
+        child: CurriculumScreen(),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.onboardingGrade,
+      pageBuilder: (context, state) => const CupertinoPage(
+        child: GradeScreen(),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.library,
+      pageBuilder: (context, state) => const CupertinoPage(
+        child: LibraryScreen(),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.exams,
+      pageBuilder: (context, state) => const CupertinoPage(
+        child: ExamsScreen(),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.profile,
+      pageBuilder: (context, state) => const CupertinoPage(
+        child: ProfileScreen(),
+      ),
+    ),
+  ],
+);
