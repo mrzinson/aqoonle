@@ -252,66 +252,82 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                   ),
                   child: Row(
                     children: [
-                      Container(
-                        width: 46,
-                        height: 46,
-                        padding: const EdgeInsets.all(3),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: CupertinoColors.white.withValues(alpha: 0.08),
-                          border: Border.all(
-                            color:
-                                CupertinoColors.white.withValues(alpha: 0.18),
-                            width: 0.8,
-                          ),
-                        ),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: accent,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Center(
-                            child: Text(
-                              (student.name?.isNotEmpty ?? false)
-                                  ? student.name![0].toUpperCase()
-                                  : 'A',
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                                color: CupertinoColors.white,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.s12),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              student.name ?? "Arday",
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 16.5,
-                                fontWeight: FontWeight.w700,
-                                color: CupertinoColors.white,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            widget.onClose();
+                            context.push(AppRoutes.profile);
+                          },
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 46,
+                                height: 46,
+                                padding: const EdgeInsets.all(3),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: CupertinoColors.white
+                                      .withValues(alpha: 0.08),
+                                  border: Border.all(
+                                    color: CupertinoColors.white
+                                        .withValues(alpha: 0.18),
+                                    width: 0.8,
+                                  ),
+                                ),
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: accent,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      (student.name?.isNotEmpty ?? false)
+                                          ? student.name![0].toUpperCase()
+                                          : 'A',
+                                      style: const TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w700,
+                                        color: CupertinoColors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              "${student.curriculum == 'somaliland' ? 'Somaliland' : 'Somalia'} · Fasal ${student.grade}",
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: CupertinoColors.white
-                                    .withValues(alpha: 0.6),
+                              const SizedBox(width: AppSpacing.s12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      student.name ?? "Arday",
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 16.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: CupertinoColors.white,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      "${student.curriculum == 'somaliland' ? 'Somaliland' : 'Somalia'} · Fasal ${student.grade}",
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                        color: CupertinoColors.white
+                                            .withValues(alpha: 0.6),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
+                      const SizedBox(width: AppSpacing.s8),
                       IosGlassCircleButton(
                         icon: CupertinoIcons.xmark,
                         size: 40,
@@ -462,39 +478,20 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                                         : CupertinoColors.transparent,
                                     borderRadius: BorderRadius.circular(12),
                                   ),
-                                  child: Row(
-                                    children: [
-                                      if (isActive) ...[
-                                        Container(
-                                          width: 3,
-                                          height: 15,
-                                          margin: const EdgeInsets.only(
-                                              right: AppSpacing.s8),
-                                          decoration: BoxDecoration(
-                                            color: accent,
-                                            borderRadius:
-                                                BorderRadius.circular(2),
-                                          ),
-                                        ),
-                                      ],
-                                      Expanded(
-                                        child: Text(
-                                          thread.title,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 14.5,
-                                            fontWeight: isActive
-                                                ? FontWeight.w600
-                                                : FontWeight.w400,
-                                            color: isActive
-                                                ? CupertinoColors.white
-                                                : CupertinoColors.white
-                                                    .withValues(alpha: 0.72),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
+                                  child: Text(
+                                    thread.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: isActive
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
+                                      color: isActive
+                                          ? CupertinoColors.white
+                                          : CupertinoColors.white
+                                              .withValues(alpha: 0.72),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -508,37 +505,32 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                   color: CupertinoColors.white.withValues(alpha: 0.10),
                 ),
 
-                // Compact Footer Links
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.s12,
-                    vertical: AppSpacing.s8,
-                  ),
-                  child: Column(
-                    children: [
-                      _SidebarActionRow(
-                        icon: CupertinoIcons.doc_text,
-                        label: 'Imtixaanaadkii Hore',
-                        isHighlighted: false,
-                        accent: accent,
-                        onTap: () {
-                          widget.onClose();
-                          context.push(AppRoutes.exams);
-                        },
-                      ),
-                      _SidebarActionRow(
-                        icon: CupertinoIcons.settings,
-                        label: 'Habaynta & Profile-ka',
-                        isHighlighted: false,
-                        accent: accent,
-                        onTap: () {
-                          widget.onClose();
-                          context.push(AppRoutes.profile);
-                        },
-                      ),
-                    ],
-                  ),
+                // Original Bottom Navigation Links
+                _SidebarFooterLink(
+                  icon: CupertinoIcons.book,
+                  label: 'Maktabadda Buugaagta',
+                  onTap: () {
+                    widget.onClose();
+                    context.push(AppRoutes.library);
+                  },
                 ),
+                _SidebarFooterLink(
+                  icon: CupertinoIcons.doc_text,
+                  label: 'Imtixaanaadkii Hore',
+                  onTap: () {
+                    widget.onClose();
+                    context.push(AppRoutes.exams);
+                  },
+                ),
+                _SidebarFooterLink(
+                  icon: CupertinoIcons.settings,
+                  label: 'Habaynta & Profile-ka',
+                  onTap: () {
+                    widget.onClose();
+                    context.push(AppRoutes.profile);
+                  },
+                ),
+                const SizedBox(height: AppSpacing.s8),
               ],
             ),
           ),
@@ -599,6 +591,55 @@ class _SidebarActionRow extends StatelessWidget {
                     : CupertinoColors.white.withValues(alpha: 0.85),
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SidebarFooterLink extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _SidebarFooterLink({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return CupertinoButton(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s16,
+        vertical: AppSpacing.s12,
+      ),
+      onPressed: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: Row(
+        children: [
+          Icon(icon, size: 19, color: AppColors.primary(context)),
+          const SizedBox(width: AppSpacing.s12),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w500,
+                color: CupertinoColors.white.withValues(alpha: 0.92),
+              ),
+            ),
+          ),
+          Icon(
+            CupertinoIcons.chevron_forward,
+            size: 14,
+            color: CupertinoColors.white.withValues(alpha: 0.45),
           ),
         ],
       ),

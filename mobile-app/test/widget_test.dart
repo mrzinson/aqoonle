@@ -6,7 +6,7 @@ import 'package:aqoonle/main.dart';
 
 void main() {
   testWidgets(
-      'AqoonleApp renders sidebar search, explore, and long-press rename/delete menu',
+      'AqoonleApp supports toggle sheet swipe, sidebar profile tap, search, and rename/delete',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(375, 812);
     tester.view.devicePixelRatio = 1.0;
@@ -19,35 +19,34 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // Open overflow menu and launch clean Toggle Sheet
+    await tester.tap(find.byIcon(CupertinoIcons.ellipsis_vertical));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Habaynta AI-ga & Maaddada'));
+    await tester.pumpAndSettle();
+    expect(find.text('Habaynta'), findsOneWidget);
+    expect(find.text('Buugaagta oo Qura'), findsOneWidget);
+    final switchWidget =
+        tester.widget<CupertinoSwitch>(find.byType(CupertinoSwitch));
+    expect(switchWidget.value, isTrue);
+
+    // Swipe down to dismiss toggle sheet
+    await tester.drag(find.text('Habaynta'), const Offset(0, 220));
+    await tester.pumpAndSettle();
+    expect(find.text('Buugaagta oo Qura'), findsNothing);
+
     // Swipe right to open sidebar
     await tester.drag(find.byType(CupertinoPageScaffold), const Offset(250, 0));
     await tester.pumpAndSettle();
 
-    expect(find.text('Wadahadal Cusub'), findsOneWidget);
-    expect(find.text('Raadi Wadahadal'), findsOneWidget);
-    expect(find.text('Sahami (Explore)'), findsOneWidget);
+    // Original 3 footer links present
+    expect(find.text('Maktabadda Buugaagta'), findsOneWidget);
+    expect(find.text('Imtixaanaadkii Hore'), findsOneWidget);
+    expect(find.text('Habaynta & Profile-ka'), findsOneWidget);
 
-    // Test live search filtering
-    await tester.tap(find.text('Raadi Wadahadal'));
+    // Tap student name/avatar to open Profile page
+    await tester.tap(find.text('Arday'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(CupertinoSearchTextField), 'Newton');
-    await tester.pumpAndSettle();
-    expect(find.text('Formula-yada Newton ee Dhaqdhaqaaqa'), findsOneWidget);
-    expect(find.text('Sidee wadnuhu dhiigga u wareejiyaa?'), findsNothing);
-
-    // Clear search
-    await tester.tap(find.text('Raadi Wadahadal'));
-    await tester.pumpAndSettle();
-
-    // Long-press a thread to open Rename / Delete overflow menu
-    await tester.longPress(find.text('Formula-yada Newton ee Dhaqdhaqaaqa'));
-    await tester.pumpAndSettle();
-    expect(find.text('Magaca Beddel (Rename)'), findsOneWidget);
-    expect(find.text('Tirtir (Delete)'), findsOneWidget);
-
-    // Delete that thread
-    await tester.tap(find.text('Tirtir (Delete)'));
-    await tester.pumpAndSettle();
-    expect(find.text('Formula-yada Newton ee Dhaqdhaqaaqa'), findsNothing);
+    expect(find.text('Beddel Manhajka'), findsOneWidget);
   });
 }

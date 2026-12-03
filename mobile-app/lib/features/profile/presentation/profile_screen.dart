@@ -147,12 +147,16 @@ class ProfileScreen extends ConsumerWidget {
                           Icon(CupertinoIcons.square_arrow_left,
                               size: 20, color: AppColors.warning),
                           SizedBox(width: AppSpacing.s12),
-                          Text(
-                            "Ka bax Akoonka (Sign Out)",
-                            style: TextStyle(
-                              fontSize: 16,
-                              color: AppColors.warning,
-                              fontWeight: FontWeight.w600,
+                          Expanded(
+                            child: Text(
+                              "Ka bax Akoonka (Sign Out)",
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 16,
+                                color: AppColors.warning,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                         ],
@@ -195,12 +199,16 @@ class ProfileScreen extends ConsumerWidget {
                           Icon(CupertinoIcons.trash,
                               size: 20, color: AppColors.destructive),
                           SizedBox(width: AppSpacing.s12),
-                          Text(
-                            "Tirtir Akoonka (Delete Account)",
-                            style: TextStyle(
-                              fontSize: 16,
-                              color: AppColors.destructive,
-                              fontWeight: FontWeight.w600,
+                          Expanded(
+                            child: Text(
+                              "Tirtir Akoonka (Delete Account)",
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 16,
+                                color: AppColors.destructive,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                         ],
@@ -255,10 +263,24 @@ class _ProfileRow extends StatelessWidget {
         children: [
           Icon(icon, size: 20, color: AppColors.primary(context)),
           const SizedBox(width: AppSpacing.s12),
-          Text(title,
-              style: TextStyle(fontSize: 16, color: AppColors.label(context))),
-          const Spacer(),
-          Text(subtitle, style: AppTypography.footnote(context)),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 16, color: AppColors.label(context)),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.s8),
+          Flexible(
+            child: Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: AppTypography.footnote(context),
+            ),
+          ),
           const SizedBox(width: AppSpacing.s4),
           Icon(CupertinoIcons.chevron_forward,
               size: 14, color: AppColors.secondaryLabel(context)),
