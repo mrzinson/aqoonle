@@ -35,7 +35,9 @@ class AqoonleApp extends ConsumerWidget {
           data: brightness == Brightness.dark
               ? AppTheme.darkTheme
               : AppTheme.lightTheme,
-          child: child ?? const SizedBox.shrink(),
+          child: SelectionContainer.disabled(
+            child: child ?? const SizedBox.shrink(),
+          ),
         );
       },
     );

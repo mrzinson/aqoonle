@@ -55,7 +55,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (_matches('General', 'language appearance dark light haptics'))
         _SettingsRow(
           icon: CupertinoIcons.gear_alt_fill,
-          iconBg: const Color(0xFF8E8E93),
           title: 'General',
           subtitle: student.language == 'so' ? 'Af-Soomaali' : 'English',
           onTap: () => _openSubPage(const GeneralSettingsScreen()),
@@ -63,7 +62,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (_matches('Billing & Plan', 'subscription upgrade evc zaad payment'))
         _SettingsRow(
           icon: CupertinoIcons.creditcard_fill,
-          iconBg: const Color(0xFF34C759),
           title: 'Billing & Plan',
           subtitle: 'Free Plan',
           onTap: () => _openSubPage(const BillingScreen()),
@@ -71,7 +69,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (_matches('Usage & Limits', 'quota questions daily limit'))
         _SettingsRow(
           icon: CupertinoIcons.chart_bar_fill,
-          iconBg: accent,
           title: 'Usage & Limits',
           subtitle: '$pct% today',
           onTap: () => _openSubPage(const UsageLimitsScreen()),
@@ -82,7 +79,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (_matches('Notifications', 'alerts reminders exam'))
         _SettingsRow(
           icon: CupertinoIcons.bell_fill,
-          iconBg: const Color(0xFFFF3B30),
           title: 'Notifications',
           subtitle: student.notificationsEnabled ? 'On' : 'Off',
           onTap: () => _openSubPage(const NotificationsScreen()),
@@ -90,14 +86,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (_matches('Security & Login', 'whatsapp google devices sessions'))
         _SettingsRow(
           icon: CupertinoIcons.lock_shield_fill,
-          iconBg: const Color(0xFF007AFF),
           title: 'Security & Login',
           onTap: () => _openSubPage(const SecurityScreen()),
         ),
       if (_matches('App Lock', 'passcode face id biometrics'))
         _SettingsRow(
           icon: CupertinoIcons.lock_fill,
-          iconBg: const Color(0xFF5856D6),
           title: 'App Lock',
           subtitle: student.appLockEnabled ? 'On' : 'Off',
           onTap: () => _openSubPage(const SecurityScreen()),
@@ -105,7 +99,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (_matches('Safety', 'guardrails curriculum safe'))
         _SettingsRow(
           icon: CupertinoIcons.checkmark_shield_fill,
-          iconBg: const Color(0xFF30B0C7),
           title: 'Safety',
           onTap: () => _openSubPage(const SafetyScreen()),
         ),
@@ -116,17 +109,37 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           'History & Data', 'improve clear chat delete account privacy'))
         _SettingsRow(
           icon: CupertinoIcons.tray_full_fill,
-          iconBg: const Color(0xFFFF9500),
           title: 'History & Data',
           onTap: () => _openSubPage(const HistoryDataScreen()),
         ),
       if (_matches('Storage', 'cache offline books downloads mb'))
         _SettingsRow(
           icon: CupertinoIcons.folder_fill,
-          iconBg: const Color(0xFF636366),
           title: 'Storage',
           subtitle: '${student.cachedMb.toStringAsFixed(1)} MB',
           onTap: () => _openSubPage(const StorageScreen()),
+        ),
+    ];
+
+    final legalRows = <Widget>[
+      if (_matches('Terms of Use', 'legal terms agreement'))
+        _SettingsRow(
+          icon: CupertinoIcons.doc_plaintext,
+          title: 'Terms of Use',
+          onTap: () => _openSubPage(const TermsOfUseScreen()),
+        ),
+      if (_matches('Privacy Policy', 'legal data privacy'))
+        _SettingsRow(
+          icon: CupertinoIcons.lock_shield,
+          title: 'Privacy Policy',
+          onTap: () => _openSubPage(const PrivacyPolicyScreen()),
+        ),
+      if (_matches('About Aqoonle', 'version info about'))
+        _SettingsRow(
+          icon: CupertinoIcons.info_circle_fill,
+          title: 'About Aqoonle',
+          subtitle: 'v1.0.0',
+          onTap: () => _openSubPage(const AboutAqoonleScreen()),
         ),
     ];
 
@@ -134,14 +147,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (_matches('Share Aqoonle', 'invite friends classmates'))
         _SettingsRow(
           icon: CupertinoIcons.share,
-          iconBg: const Color(0xFF32ADE6),
           title: 'Share Aqoonle',
           onTap: () {},
         ),
       if (_matches('Rate Aqoonle', 'review app store'))
         _SettingsRow(
           icon: CupertinoIcons.star_fill,
-          iconBg: const Color(0xFFFFCC00),
           title: 'Rate Aqoonle',
           onTap: () {},
         ),
@@ -160,7 +171,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 AppSpacing.s40,
               ),
               children: [
-                // Search Bar
                 CupertinoSearchTextField(
                   controller: _searchController,
                   placeholder: 'Search settings...',
@@ -170,8 +180,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   onChanged: (val) => setState(() => _query = val),
                 ),
                 const SizedBox(height: AppSpacing.s16),
-
-                // Tappable Profile Card -> opens separate ProfileScreen
                 if (_query.isEmpty) ...[
                   IosCard(
                     onTap: () {
@@ -238,12 +246,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   const SizedBox(height: AppSpacing.s24),
                 ],
-
                 if (accountRows.isNotEmpty) ...[
                   IosGroupedSection(header: 'ACCOUNT', children: accountRows),
                   const SizedBox(height: AppSpacing.s20),
                 ],
-
                 if (securityRows.isNotEmpty) ...[
                   IosGroupedSection(
                     header: 'PREFERENCES & SECURITY',
@@ -251,21 +257,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   const SizedBox(height: AppSpacing.s20),
                 ],
-
                 if (dataRows.isNotEmpty) ...[
                   IosGroupedSection(
                       header: 'DATA & STORAGE', children: dataRows),
                   const SizedBox(height: AppSpacing.s20),
                 ],
-
+                if (legalRows.isNotEmpty) ...[
+                  IosGroupedSection(
+                      header: 'ABOUT & LEGAL', children: legalRows),
+                  const SizedBox(height: AppSpacing.s20),
+                ],
                 if (communityRows.isNotEmpty) ...[
                   IosGroupedSection(
                       header: 'COMMUNITY', children: communityRows),
                 ],
-
                 if (accountRows.isEmpty &&
                     securityRows.isEmpty &&
                     dataRows.isEmpty &&
+                    legalRows.isEmpty &&
                     communityRows.isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: AppSpacing.s40),
@@ -279,8 +288,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ],
             ),
           ),
-
-          // Floating Header with Back on left + Help button on right corner
           Positioned(
             top: 0,
             left: 0,
@@ -296,7 +303,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 icon: CupertinoIcons.question_circle,
                 iconColor: accent,
                 semanticLabel: 'Help',
-                onPressed: () => showHelpSheet(context),
+                onPressed: () => showHelpOverflowMenu(context),
               ),
             ),
           ),
@@ -306,71 +313,81 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 }
 
-class _SettingsRow extends StatelessWidget {
+class _SettingsRow extends StatefulWidget {
   final IconData icon;
-  final Color iconBg;
   final String title;
   final String? subtitle;
   final VoidCallback onTap;
 
   const _SettingsRow({
     required this.icon,
-    required this.iconBg,
     required this.title,
     this.subtitle,
     required this.onTap,
   });
 
   @override
+  State<_SettingsRow> createState() => _SettingsRowState();
+}
+
+class _SettingsRowState extends State<_SettingsRow> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
-    return CupertinoButton(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.s16,
-        vertical: 11,
-      ),
-      onPressed: () {
+    final accent = AppColors.primary(context);
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) => setState(() => _pressed = false),
+      onTapCancel: () => setState(() => _pressed = false),
+      onTap: () {
         HapticFeedback.selectionClick();
-        onTap();
+        widget.onTap();
       },
-      child: Row(
-        children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: ShapeDecoration(
-              color: iconBg,
-              shape: AppSpacing.continuousShape(8),
-            ),
-            child: Icon(icon, size: 17, color: CupertinoColors.white),
+      child: AnimatedOpacity(
+        opacity: _pressed ? 0.55 : 1.0,
+        duration: const Duration(milliseconds: 100),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.s16,
+            vertical: 13,
           ),
-          const SizedBox(width: AppSpacing.s12),
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 16, color: AppColors.label(context)),
-            ),
-          ),
-          if (subtitle != null) ...[
-            const SizedBox(width: AppSpacing.s8),
-            Flexible(
-              child: Text(
-                subtitle!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.end,
-                style: AppTypography.footnote(context),
+          child: Row(
+            children: [
+              Icon(widget.icon, size: 20, color: accent),
+              const SizedBox(width: AppSpacing.s12),
+              Expanded(
+                child: Text(
+                  widget.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 16,
+                    color: AppColors.label(context),
+                  ),
+                ),
               ),
-            ),
-          ],
-          const SizedBox(width: AppSpacing.s4),
-          Icon(
-            CupertinoIcons.chevron_forward,
-            size: 14,
-            color: AppColors.secondaryLabel(context),
+              if (widget.subtitle != null) ...[
+                const SizedBox(width: AppSpacing.s8),
+                Text(
+                  widget.subtitle!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: AppTypography.footnote(context),
+                ),
+              ],
+              const SizedBox(width: AppSpacing.s4),
+              Icon(
+                CupertinoIcons.chevron_forward,
+                size: 14,
+                color: AppColors.secondaryLabel(context),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

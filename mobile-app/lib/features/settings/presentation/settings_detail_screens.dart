@@ -514,12 +514,11 @@ class HistoryDataScreen extends ConsumerWidget {
         IosGroupedSection(
           header: 'DANGER ZONE',
           children: [
-            CupertinoButton(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.s16,
-                vertical: AppSpacing.s12,
-              ),
-              onPressed: () {
+            _ActionRow(
+              icon: CupertinoIcons.clear_thick_circled,
+              label: 'Clear Chat History',
+              color: AppColors.warning,
+              onTap: () {
                 showCupertinoDialog<void>(
                   context: context,
                   builder: (ctx) => CupertinoAlertDialog(
@@ -544,30 +543,12 @@ class HistoryDataScreen extends ConsumerWidget {
                   ),
                 );
               },
-              child: const Row(
-                children: [
-                  Icon(CupertinoIcons.clear_thick_circled,
-                      size: 20, color: AppColors.warning),
-                  SizedBox(width: AppSpacing.s12),
-                  Expanded(
-                    child: Text(
-                      'Clear Chat History',
-                      style: TextStyle(
-                        fontSize: 16,
-                        color: AppColors.warning,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
             ),
-            CupertinoButton(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.s16,
-                vertical: AppSpacing.s12,
-              ),
-              onPressed: () {
+            _ActionRow(
+              icon: CupertinoIcons.trash,
+              label: 'Delete Account',
+              color: AppColors.destructive,
+              onTap: () {
                 showCupertinoDialog<void>(
                   context: context,
                   builder: (ctx) => CupertinoAlertDialog(
@@ -593,23 +574,6 @@ class HistoryDataScreen extends ConsumerWidget {
                   ),
                 );
               },
-              child: const Row(
-                children: [
-                  Icon(CupertinoIcons.trash,
-                      size: 20, color: AppColors.destructive),
-                  SizedBox(width: AppSpacing.s12),
-                  Expanded(
-                    child: Text(
-                      'Delete Account',
-                      style: TextStyle(
-                        fontSize: 16,
-                        color: AppColors.destructive,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
             ),
           ],
         ),
@@ -643,25 +607,14 @@ class StorageScreen extends ConsumerWidget {
         const SizedBox(height: AppSpacing.s24),
         IosGroupedSection(
           children: [
-            CupertinoButton(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.s16,
-                vertical: AppSpacing.s12,
-              ),
-              onPressed: () {
+            _ActionRow(
+              icon: CupertinoIcons.trash,
+              label: 'Clear App Cache',
+              color: AppColors.destructive,
+              onTap: () {
                 HapticFeedback.lightImpact();
                 notifier.clearAppCache();
               },
-              child: const Center(
-                child: Text(
-                  'Clear App Cache',
-                  style: TextStyle(
-                    fontSize: 16,
-                    color: AppColors.destructive,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
             ),
           ],
         ),
@@ -670,123 +623,351 @@ class StorageScreen extends ConsumerWidget {
   }
 }
 
-/// 9. Help Modal Sheet (Help Center with WhatsApp & Email, Report Issue, Terms, Privacy)
-Future<void> showHelpSheet(BuildContext context) {
-  return showCupertinoModalPopup<void>(
-    context: context,
-    builder: (ctx) => const _HelpSheet(),
-  );
-}
-
-class _HelpSheet extends StatelessWidget {
-  const _HelpSheet();
+/// 9. Help Center Screen (WhatsApp & Email Support)
+class HelpCenterScreen extends StatelessWidget {
+  const HelpCenterScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(AppSpacing.radiusSheet)),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-        child: Container(
-          padding: const EdgeInsets.only(
-            top: AppSpacing.s12,
-            bottom: AppSpacing.s24,
-          ),
-          decoration: BoxDecoration(
-            color: AppColors.background(context).withValues(alpha: 0.95),
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(AppSpacing.radiusSheet),
+    return const _SettingsSubScaffold(
+      title: 'Help Center',
+      children: [
+        IosGroupedSection(
+          header: 'CONTACT SUPPORT',
+          children: [
+            _StaticInfoRow(
+                label: 'WhatsApp Support', value: '+252 61 000 0000'),
+            _StaticInfoRow(
+                label: 'Email Support', value: 'support@aqoonle.com'),
+            _StaticInfoRow(label: 'Response Time', value: 'Under 2 hours'),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// 10. Report App Issue Screen
+class ReportIssueScreen extends StatefulWidget {
+  const ReportIssueScreen({super.key});
+
+  @override
+  State<ReportIssueScreen> createState() => _ReportIssueScreenState();
+}
+
+class _ReportIssueScreenState extends State<ReportIssueScreen> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsSubScaffold(
+      title: 'Report App Issue',
+      children: [
+        IosCard(
+          child: CupertinoTextField(
+            controller: _controller,
+            placeholder: 'Describe what happened...',
+            maxLines: 5,
+            minLines: 4,
+            decoration: null,
+            style: TextStyle(color: AppColors.label(context), fontSize: 16),
+            placeholderStyle: TextStyle(
+              color: AppColors.secondaryLabel(context),
+              fontSize: 16,
             ),
-            border: Border(
-              top:
-                  BorderSide(color: AppColors.glassBorder(context), width: 0.6),
-            ),
           ),
-          child: SafeArea(
-            top: false,
-            child: DefaultTextStyle(
-              style: AppTypography.body(context).copyWith(
-                decoration: TextDecoration.none,
+        ),
+        const SizedBox(height: AppSpacing.s16),
+        IosPrimaryButton(
+          label: 'Send Report',
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ],
+    );
+  }
+}
+
+/// 11. Legal & About Screens (Terms of Use, Privacy Policy, About Aqoonle)
+class TermsOfUseScreen extends StatelessWidget {
+  const TermsOfUseScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsSubScaffold(
+      title: 'Terms of Use',
+      children: [
+        IosCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Aqoonle Terms of Use',
+                  style: AppTypography.headline(context)),
+              const SizedBox(height: AppSpacing.s8),
+              Text(
+                'Aqoonle provides curriculum-aligned textbook reading, national exam practice, and AI-assisted study explanations for Somali students. Content is intended strictly for educational study support.',
+                style: AppTypography.body(context),
               ),
-              child: Padding(
-                padding: AppSpacing.screenPadding,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 38,
-                        height: 5,
-                        decoration: BoxDecoration(
-                          color: AppColors.separator(context),
-                          borderRadius:
-                              BorderRadius.circular(AppSpacing.radiusPill),
+              const SizedBox(height: AppSpacing.s12),
+              Text(
+                'Students must use the platform responsibly and verify examination answers against official ministry guidelines.',
+                style: AppTypography.subhead(context),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class PrivacyPolicyScreen extends StatelessWidget {
+  const PrivacyPolicyScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsSubScaffold(
+      title: 'Privacy Policy',
+      children: [
+        IosCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Aqoonle Privacy Policy',
+                  style: AppTypography.headline(context)),
+              const SizedBox(height: AppSpacing.s8),
+              Text(
+                'We collect only the information required to personalize your curriculum, grade level, and study history. Your phone number or email is used solely for authentication.',
+                style: AppTypography.body(context),
+              ),
+              const SizedBox(height: AppSpacing.s12),
+              Text(
+                'You can clear your chat history or permanently delete your account at any time from Settings → History & Data.',
+                style: AppTypography.subhead(context),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class AboutAqoonleScreen extends StatelessWidget {
+  const AboutAqoonleScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppColors.primary(context);
+
+    return _SettingsSubScaffold(
+      title: 'About Aqoonle',
+      children: [
+        IosCard(
+          child: Column(
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: ShapeDecoration(
+                  color: accent,
+                  shape: AppSpacing.continuousShape(18),
+                ),
+                child: const Icon(
+                  CupertinoIcons.book_fill,
+                  color: CupertinoColors.white,
+                  size: 32,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.s12),
+              Text('Aqoonle', style: AppTypography.title2(context)),
+              const SizedBox(height: 4),
+              Text(
+                'Version 1.0.0',
+                style: AppTypography.footnote(context),
+              ),
+              const SizedBox(height: AppSpacing.s12),
+              Text(
+                'Built for Somali students across Somaliland and Somalia Federal curricula — combining official textbooks, national past exams, and curriculum-grounded AI tutoring.',
+                style: AppTypography.subhead(context),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.s24),
+        const IosGroupedSection(
+          header: 'APP INFO',
+          children: [
+            _StaticInfoRow(
+                label: 'Support Email', value: 'support@aqoonle.com'),
+            _StaticInfoRow(label: 'Build', value: '1.0.0 (MVP)'),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Top-right Animated Frosted Help Dropdown Menu (matching Chat Overflow Menu design).
+Future<void> showHelpOverflowMenu(BuildContext context) {
+  return showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Close Help',
+    barrierColor: CupertinoColors.black.withValues(alpha: 0.18),
+    transitionDuration: const Duration(milliseconds: 230),
+    pageBuilder: (dialogCtx, animation, _) {
+      final isDark = AppColors.isDark(context);
+      final topOffset = MediaQuery.of(context).padding.top + 60;
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      );
+
+      void openPage(Widget page) {
+        Navigator.of(dialogCtx).pop();
+        Navigator.of(context).push(
+          CupertinoPageRoute<void>(builder: (_) => page),
+        );
+      }
+
+      return Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: () => Navigator.of(dialogCtx).pop(),
+              behavior: HitTestBehavior.translucent,
+            ),
+          ),
+          Positioned(
+            top: topOffset,
+            right: AppSpacing.s12,
+            child: FadeTransition(
+              opacity: curved,
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.86, end: 1.0).animate(curved),
+                alignment: Alignment.topRight,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                    child: Container(
+                      width: 248,
+                      decoration: BoxDecoration(
+                        color: AppColors.glassFill(context),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: AppColors.glassBorder(context),
+                          width: 0.7,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: CupertinoColors.black.withValues(
+                              alpha: isDark ? 0.48 : 0.14,
+                            ),
+                            blurRadius: 28,
+                            offset: const Offset(0, 12),
+                          ),
+                        ],
+                      ),
+                      child: DefaultTextStyle(
+                        style: AppTypography.body(context).copyWith(
+                          decoration: TextDecoration.none,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _HelpMenuRow(
+                              icon: CupertinoIcons.chat_bubble_2,
+                              label: 'Help Center',
+                              onTap: () => openPage(const HelpCenterScreen()),
+                            ),
+                            _HelpMenuRow(
+                              icon: CupertinoIcons.exclamationmark_bubble,
+                              label: 'Report App Issue',
+                              onTap: () => openPage(const ReportIssueScreen()),
+                            ),
+                            Container(
+                              height: 0.5,
+                              color: AppColors.separator(context),
+                            ),
+                            _HelpMenuRow(
+                              icon: CupertinoIcons.doc_plaintext,
+                              label: 'Terms of Use',
+                              onTap: () => openPage(const TermsOfUseScreen()),
+                            ),
+                            _HelpMenuRow(
+                              icon: CupertinoIcons.lock_shield,
+                              label: 'Privacy Policy',
+                              onTap: () =>
+                                  openPage(const PrivacyPolicyScreen()),
+                            ),
+                            _HelpMenuRow(
+                              icon: CupertinoIcons.info_circle,
+                              label: 'About Aqoonle',
+                              onTap: () => openPage(const AboutAqoonleScreen()),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.s12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text('Help & Support',
-                              style: AppTypography.title2(context)),
-                        ),
-                        IosGlassCircleButton(
-                          icon: CupertinoIcons.xmark,
-                          size: 36,
-                          semanticLabel: 'Close',
-                          onPressed: () => Navigator.of(context).pop(),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.s16),
-                    IosGroupedSection(
-                      header: 'HELP CENTER',
-                      children: [
-                        _ChoiceRow(
-                          label: 'WhatsApp Support',
-                          value: 'Chat with us',
-                          onTap: () => Navigator.of(context).pop(),
-                        ),
-                        _ChoiceRow(
-                          label: 'Email Support',
-                          value: 'support@aqoonle.com',
-                          onTap: () => Navigator.of(context).pop(),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.s16),
-                    IosGroupedSection(
-                      header: 'LEGAL & FEEDBACK',
-                      children: [
-                        _ChoiceRow(
-                          label: 'Report App Issue',
-                          value: '',
-                          onTap: () => Navigator.of(context).pop(),
-                        ),
-                        _ChoiceRow(
-                          label: 'Terms of Use',
-                          value: '',
-                          onTap: () => Navigator.of(context).pop(),
-                        ),
-                        _ChoiceRow(
-                          label: 'Privacy Policy',
-                          value: '',
-                          onTap: () => Navigator.of(context).pop(),
-                        ),
-                        const _StaticInfoRow(
-                          label: 'App Version',
-                          value: '1.0.0',
-                        ),
-                      ],
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
           ),
+        ],
+      );
+    },
+  );
+}
+
+class _HelpMenuRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _HelpMenuRow({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.s16,
+          vertical: 12,
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 19, color: AppColors.label(context)),
+            const SizedBox(width: AppSpacing.s12),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.label(context),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -806,43 +987,44 @@ class _ChoiceRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CupertinoButton(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.s16,
-        vertical: AppSpacing.s12,
-      ),
-      onPressed: () {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
         HapticFeedback.selectionClick();
         onTap();
       },
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTypography.callout(context),
-            ),
-          ),
-          if (value.isNotEmpty) ...[
-            const SizedBox(width: AppSpacing.s8),
-            Flexible(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.s16,
+          vertical: 13,
+        ),
+        child: Row(
+          children: [
+            Expanded(
               child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.callout(context),
+              ),
+            ),
+            if (value.isNotEmpty) ...[
+              const SizedBox(width: AppSpacing.s8),
+              Text(
                 value,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppTypography.footnote(context),
               ),
+            ],
+            const SizedBox(width: AppSpacing.s4),
+            Icon(
+              CupertinoIcons.chevron_forward,
+              size: 14,
+              color: AppColors.secondaryLabel(context),
             ),
           ],
-          const SizedBox(width: AppSpacing.s4),
-          Icon(
-            CupertinoIcons.chevron_forward,
-            size: 14,
-            color: AppColors.secondaryLabel(context),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -892,6 +1074,53 @@ class _SwitchRow extends StatelessWidget {
   }
 }
 
+class _ActionRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _ActionRow({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.s16,
+          vertical: 13,
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 20, color: color),
+            const SizedBox(width: AppSpacing.s12),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 16,
+                  color: color,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _StaticInfoRow extends StatelessWidget {
   final String label;
   final String value;
@@ -919,14 +1148,12 @@ class _StaticInfoRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: AppSpacing.s8),
-          Flexible(
-            child: Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.end,
-              style: AppTypography.footnote(context),
-            ),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.end,
+            style: AppTypography.footnote(context),
           ),
         ],
       ),
