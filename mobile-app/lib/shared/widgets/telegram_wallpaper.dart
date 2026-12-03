@@ -3,7 +3,7 @@ import 'package:flutter/cupertino.dart';
 import '../../core/theme/app_colors.dart';
 
 /// Telegram-inspired chat background using Aqoonle's science/math doodle wallpaper
-/// rendered at low opacity so message bubbles and text remain crisp and readable.
+/// rendered at subtle opacity so plain AI text and bubbles remain crisp and readable.
 class TelegramWallpaper extends StatelessWidget {
   final Widget child;
 
@@ -23,7 +23,7 @@ class TelegramWallpaper extends StatelessWidget {
         Positioned.fill(
           child: IgnorePointer(
             child: Opacity(
-              opacity: isDark ? 0.22 : 0.09,
+              opacity: isDark ? 0.16 : 0.07,
               child: Image.asset(
                 'assets/images/chat_wallpaper.jpg',
                 fit: BoxFit.cover,

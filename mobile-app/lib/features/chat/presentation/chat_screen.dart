@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -8,6 +9,7 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/storage/session_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/theme/app_typography.dart';
 import '../../../../shared/widgets/ios_glass_pill.dart';
 import '../../../../shared/widgets/telegram_wallpaper.dart';
 import '../domain/chat_message.dart';
@@ -25,24 +27,24 @@ class ChatScreen extends ConsumerStatefulWidget {
 
 class _ChatScreenState extends ConsumerState<ChatScreen> {
   final List<ChatMessageModel> _messages = [];
+  final ScrollController _scrollController = ScrollController();
   bool _isSidebarOpen = false;
 
   @override
-  void initState() {
-    super.initState();
-    _messages.add(
-      ChatMessageModel(
-        id: "msg_1",
-        role: "assistant",
-        content:
-            "Asc! Waxaan ahay Aqoonle AI, macallinkaaga waxbarashada. Waxaad i waydiin kartaa su'aal kasta oo ku saabsan buugaagtaada manhajka rasmiga ah.",
-        sources: [
-          const BookSource(
-              bookTitle: "Bayooloji Fasalka 12aad", pageNumber: 45),
-        ],
-        createdAt: DateTime.now(),
-      ),
-    );
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scrollController.hasClients) return;
+      _scrollController.animateTo(
+        _scrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOut,
+      );
+    });
   }
 
   void _openSidebar() => setState(() => _isSidebarOpen = true);
@@ -58,14 +60,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   void _handleNewChat() {
     setState(() {
       _messages.clear();
-      _messages.add(
-        ChatMessageModel(
-          id: DateTime.now().millisecondsSinceEpoch.toString(),
-          role: "assistant",
-          content: "Wadahadal cusub ayaa bilaabmay. Maxaan maanta isla eegnaa?",
-          createdAt: DateTime.now(),
-        ),
-      );
     });
   }
 
@@ -81,6 +75,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     setState(() {
       _messages.add(userMessage);
     });
+    _scrollToBottom();
 
     Future.delayed(const Duration(milliseconds: 550), () {
       if (!mounted) return;
@@ -103,6 +98,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           ),
         );
       });
+      _scrollToBottom();
     });
   }
 
@@ -118,27 +114,32 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     return CupertinoPageScaffold(
       child: Stack(
         children: [
-          // Telegram-inspired calm patterned wallpaper + messages
           TelegramWallpaper(
-            child: ListView.builder(
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.s12,
-                topPadding,
-                AppSpacing.s12,
-                104,
-              ),
-              itemCount: _messages.length + 1,
-              itemBuilder: (context, index) {
-                if (index == 0) {
-                  return const _DateDividerPill(label: 'Maanta');
-                }
-                final message = _messages[index - 1];
-                return ChatMessageItem(
-                  message: message,
-                  onSourceTap: _handleSourceTap,
-                );
-              },
-            ),
+            child: _messages.isEmpty
+                ? _NewChatWelcomeView(
+                    studentName: student.name ?? 'Arday',
+                    curriculumLabel: student.curriculum == 'somaliland'
+                        ? 'Somaliland'
+                        : 'Somalia Federal',
+                    grade: student.grade,
+                    onPromptTap: _handleSendMessage,
+                  )
+                : ListView.builder(
+                    controller: _scrollController,
+                    padding: EdgeInsets.fromLTRB(
+                      AppSpacing.s16,
+                      topPadding,
+                      AppSpacing.s16,
+                      104,
+                    ),
+                    itemCount: _messages.length,
+                    itemBuilder: (context, index) {
+                      return ChatMessageItem(
+                        message: _messages[index],
+                        onSourceTap: _handleSourceTap,
+                      );
+                    },
+                  ),
           ),
 
           // Floating iOS Liquid-Glass Telegram-style Header
@@ -205,6 +206,148 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Centered frosted glass welcome card (inspired by Claude's calm welcome & Telegram's center card).
+class _NewChatWelcomeView extends StatelessWidget {
+  final String studentName;
+  final String curriculumLabel;
+  final int grade;
+  final Function(String prompt) onPromptTap;
+
+  const _NewChatWelcomeView({
+    required this.studentName,
+    required this.curriculumLabel,
+    required this.grade,
+    required this.onPromptTap,
+  });
+
+  static const List<String> _quickPrompts = [
+    'Sharaxaad ka bixi casharka Bayoolojiga',
+    'Igu caawi xallinta su’aalaha Xisaabta',
+    'Diyaari imtixaan tijaabo ah oo Fasal 12 ah',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.s24,
+          80,
+          AppSpacing.s24,
+          104,
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppSpacing.radiusSheet),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            child: Container(
+              width: double.infinity,
+              constraints: const BoxConstraints(maxWidth: 360),
+              padding: const EdgeInsets.all(AppSpacing.s20),
+              decoration: BoxDecoration(
+                color: AppColors.glassFill(context),
+                borderRadius: BorderRadius.circular(AppSpacing.radiusSheet),
+                border: Border.all(
+                  color: AppColors.glassBorder(context),
+                  width: 0.7,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: CupertinoColors.black.withValues(
+                      alpha: AppColors.isDark(context) ? 0.34 : 0.08,
+                    ),
+                    blurRadius: 24,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: AppColors.primary(context),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Center(
+                      child: Icon(
+                        CupertinoIcons.book_fill,
+                        color: CupertinoColors.white,
+                        size: 24,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.s12),
+                  Text(
+                    'Ku soo dhowaw, $studentName',
+                    style: AppTypography.title2(context),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: AppSpacing.s4),
+                  Text(
+                    '$curriculumLabel · Fasal $grade',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primary(context),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.s16),
+                  Text(
+                    'Waxaan kaa caawin karaa:',
+                    style: AppTypography.subhead(context),
+                  ),
+                  const SizedBox(height: AppSpacing.s12),
+                  for (final prompt in _quickPrompts) ...[
+                    CupertinoButton(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.s12,
+                        vertical: 10,
+                      ),
+                      color: AppColors.cardBackground(context)
+                          .withValues(alpha: 0.7),
+                      borderRadius:
+                          BorderRadius.circular(AppSpacing.radiusMedium),
+                      minimumSize: const Size(double.infinity, 40),
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        onPromptTap(prompt);
+                      },
+                      child: Row(
+                        children: [
+                          Icon(
+                            CupertinoIcons.checkmark_alt,
+                            size: 16,
+                            color: AppColors.primary(context),
+                          ),
+                          const SizedBox(width: AppSpacing.s8),
+                          Expanded(
+                            child: Text(
+                              prompt,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w500,
+                                color: AppColors.label(context),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.s8),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -301,38 +444,6 @@ class _TelegramBrandPill extends StatelessWidget {
                 ),
               ],
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DateDividerPill extends StatelessWidget {
-  final String label;
-
-  const _DateDividerPill({required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Container(
-        margin: const EdgeInsets.only(bottom: AppSpacing.s12),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        decoration: BoxDecoration(
-          color: AppColors.glassFill(context),
-          borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
-          border: Border.all(
-            color: AppColors.glassBorder(context),
-            width: 0.5,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: AppColors.secondaryLabel(context),
           ),
         ),
       ),
