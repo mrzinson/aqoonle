@@ -26,15 +26,31 @@ class ChatScreen extends ConsumerStatefulWidget {
   ConsumerState<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _ChatScreenState extends ConsumerState<ChatScreen> {
+class _ChatScreenState extends ConsumerState<ChatScreen>
+    with SingleTickerProviderStateMixin {
   final List<ChatMessageModel> _messages = [];
   final ScrollController _scrollController = ScrollController();
-  bool _isSidebarOpen = false;
+  late final AnimationController _sidebarController;
+
+  @override
+  void initState() {
+    super.initState();
+    _sidebarController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+    );
+  }
 
   @override
   void dispose() {
+    _sidebarController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  double _sidebarWidth(BuildContext context) {
+    final w = MediaQuery.of(context).size.width * 0.82;
+    return w.clamp(280.0, 336.0);
   }
 
   void _scrollToBottom() {
@@ -48,8 +64,31 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     });
   }
 
-  void _openSidebar() => setState(() => _isSidebarOpen = true);
-  void _closeSidebar() => setState(() => _isSidebarOpen = false);
+  void _openSidebar() {
+    _sidebarController.animateTo(1.0, curve: Curves.easeOutCubic);
+  }
+
+  void _closeSidebar() {
+    _sidebarController.animateTo(0.0, curve: Curves.easeOutCubic);
+  }
+
+  void _handleHorizontalDragUpdate(DragUpdateDetails details, double width) {
+    _sidebarController.value =
+        (_sidebarController.value + details.delta.dx / width).clamp(0.0, 1.0);
+  }
+
+  void _handleHorizontalDragEnd(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    if (velocity > 320) {
+      _openSidebar();
+    } else if (velocity < -320) {
+      _closeSidebar();
+    } else if (_sidebarController.value >= 0.4) {
+      _openSidebar();
+    } else {
+      _closeSidebar();
+    }
+  }
 
   void _openToggleSheet() {
     showCupertinoModalPopup(
@@ -112,106 +151,126 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Widget build(BuildContext context) {
     final student = ref.watch(studentProvider);
     final topPadding = MediaQuery.of(context).padding.top + 68;
+    final sidebarWidth = _sidebarWidth(context);
 
     return CupertinoPageScaffold(
-      child: Stack(
-        children: [
-          TelegramWallpaper(
-            child: _messages.isEmpty
-                ? _NewChatWelcomeView(
-                    studentName: student.name ?? 'Arday',
-                    curriculumLabel: student.curriculum == 'somaliland'
-                        ? 'Somaliland'
-                        : 'Somalia Federal',
-                    grade: student.grade,
-                    onPromptTap: _handleSendMessage,
-                  )
-                : ListView.builder(
-                    controller: _scrollController,
-                    padding: EdgeInsets.fromLTRB(
-                      AppSpacing.s16,
-                      topPadding,
-                      AppSpacing.s16,
-                      104,
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onHorizontalDragUpdate: (d) =>
+            _handleHorizontalDragUpdate(d, sidebarWidth),
+        onHorizontalDragEnd: _handleHorizontalDragEnd,
+        child: Stack(
+          children: [
+            TelegramWallpaper(
+              child: _messages.isEmpty
+                  ? _NewChatWelcomeView(
+                      studentName: student.name ?? 'Arday',
+                      curriculumLabel: student.curriculum == 'somaliland'
+                          ? 'Somaliland'
+                          : 'Somalia Federal',
+                      grade: student.grade,
+                      onPromptTap: _handleSendMessage,
+                    )
+                  : ListView.builder(
+                      controller: _scrollController,
+                      padding: EdgeInsets.fromLTRB(
+                        AppSpacing.s16,
+                        topPadding,
+                        AppSpacing.s16,
+                        104,
+                      ),
+                      itemCount: _messages.length,
+                      itemBuilder: (context, index) {
+                        return ChatMessageItem(
+                          message: _messages[index],
+                          onSourceTap: _handleSourceTap,
+                        );
+                      },
                     ),
-                    itemCount: _messages.length,
-                    itemBuilder: (context, index) {
-                      return ChatMessageItem(
-                        message: _messages[index],
-                        onSourceTap: _handleSourceTap,
-                      );
-                    },
-                  ),
-          ),
+            ),
 
-          // Floating iOS Liquid-Glass Telegram-style Header
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: IosFloatingHeader(
-              leading: IosGlassCircleButton(
-                icon: CupertinoIcons.sidebar_left,
-                iconColor: AppColors.primary(context),
-                semanticLabel: 'Fur liiska',
-                onPressed: _openSidebar,
-              ),
-              middle: _TelegramBrandPill(
-                title: 'Aqoonle AI',
-                subtitle: '${student.activeSubject} · Fasal ${student.grade}',
-                onTap: _openToggleSheet,
-              ),
-              trailing: IosGlassActionPill(
-                actions: [
-                  IosPillAction(
-                    icon: CupertinoIcons.square_pencil,
-                    color: AppColors.primary(context),
-                    semanticLabel: 'Wadahadal cusub',
-                    onPressed: _handleNewChat,
-                  ),
-                  IosPillAction(
-                    icon: CupertinoIcons.ellipsis_vertical,
-                    color: AppColors.primary(context),
-                    semanticLabel: 'Menu-ga',
-                    onPressed: () => showChatOverflowMenu(
-                      context: context,
-                      onOpenFilters: _openToggleSheet,
-                      onClearChat: _handleNewChat,
+            // Floating iOS Liquid-Glass Telegram-style Header
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: IosFloatingHeader(
+                leading: IosGlassCircleButton(
+                  icon: CupertinoIcons.sidebar_left,
+                  iconColor: AppColors.primary(context),
+                  semanticLabel: 'Fur liiska',
+                  onPressed: _openSidebar,
+                ),
+                middle: _TelegramBrandPill(
+                  title: 'Aqoonle AI',
+                  subtitle: '${student.activeSubject} · Fasal ${student.grade}',
+                  onTap: _openToggleSheet,
+                ),
+                trailing: IosGlassActionPill(
+                  actions: [
+                    IosPillAction(
+                      icon: CupertinoIcons.square_pencil,
+                      color: AppColors.primary(context),
+                      semanticLabel: 'Wadahadal cusub',
+                      onPressed: _handleNewChat,
                     ),
-                  ),
-                ],
+                    IosPillAction(
+                      icon: CupertinoIcons.ellipsis_vertical,
+                      color: AppColors.primary(context),
+                      semanticLabel: 'Menu-ga',
+                      onPressed: () => showChatOverflowMenu(
+                        context: context,
+                        onOpenFilters: _openToggleSheet,
+                        onClearChat: _handleNewChat,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
 
-          // Floating Pill Input Bar at Bottom
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: ChatInputBar(
-              onSend: _handleSendMessage,
-              onOpenFilters: _openToggleSheet,
-            ),
-          ),
-
-          // Sidebar Drawer Overlay
-          if (_isSidebarOpen) ...[
-            GestureDetector(
-              onTap: _closeSidebar,
-              child: Container(
-                color: CupertinoColors.black.withValues(alpha: 0.38),
+            // Floating Pill Input Bar at Bottom
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: ChatInputBar(
+                onSend: _handleSendMessage,
+                onOpenFilters: _openToggleSheet,
               ),
             ),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
+
+            // Interactive Animated Sidebar Drawer
+            AnimatedBuilder(
+              animation: _sidebarController,
+              builder: (context, child) {
+                final value = _sidebarController.value;
+                if (value == 0.0) return const SizedBox.shrink();
+
+                return Stack(
+                  children: [
+                    GestureDetector(
+                      onTap: _closeSidebar,
+                      child: Container(
+                        color: CupertinoColors.black
+                            .withValues(alpha: 0.48 * value),
+                      ),
+                    ),
+                    Transform.translate(
+                      offset: Offset(-sidebarWidth * (1.0 - value), 0),
+                      child: child,
+                    ),
+                  ],
+                );
+              },
               child: ChatSidebar(
+                width: sidebarWidth,
                 onNewChat: _handleNewChat,
                 onClose: _closeSidebar,
               ),
             ),
           ],
-        ],
+        ),
       ),
     );
   }

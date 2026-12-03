@@ -61,13 +61,17 @@ class _IosPrimaryButtonState extends State<IosPrimaryButton> {
                       Icon(widget.icon, color: CupertinoColors.white, size: 19),
                       const SizedBox(width: AppSpacing.s8),
                     ],
-                    Text(
-                      widget.label,
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -0.3,
-                        color: CupertinoColors.white,
+                    Flexible(
+                      child: Text(
+                        widget.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -0.3,
+                          color: CupertinoColors.white,
+                        ),
                       ),
                     ),
                   ],

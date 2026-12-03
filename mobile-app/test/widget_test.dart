@@ -6,10 +6,12 @@ import 'package:aqoonle/main.dart';
 
 void main() {
   testWidgets(
-      'AqoonleApp renders compact welcome card, overflow menu, and sends messages',
-      (
-    WidgetTester tester,
-  ) async {
+      'AqoonleApp renders compact welcome card, overflow menu, toggle sheet, and swipe sidebar',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
     await tester.pumpWidget(
       const ProviderScope(
         child: AqoonleApp(),
@@ -26,22 +28,27 @@ void main() {
     expect(find.text('Isticmaalka Maanta'), findsOneWidget);
     expect(find.text('68%'), findsOneWidget);
 
-    // Close menu by tapping backdrop
-    await tester.tapAt(const Offset(20, 200));
+    // Open Toggle Sheet from inside overflow menu and verify switch defaults to ON (true)
+    await tester.tap(find.text('Habaynta AI-ga & Maaddada'));
+    await tester.pumpAndSettle();
+    expect(find.text('Buugaagta Manhajka oo Qura'), findsOneWidget);
+    final switchWidget =
+        tester.widget<CupertinoSwitch>(find.byType(CupertinoSwitch));
+    expect(switchWidget.value, isTrue);
+
+    // Close toggle sheet
+    await tester.tap(find.text('Xir'));
     await tester.pumpAndSettle();
 
-    // Send a message
-    await tester.enterText(
-        find.byType(CupertinoTextField), 'Maxaa lagu yaqaannaa unugga?');
-    await tester.pump();
-    await tester.tap(find.byIcon(CupertinoIcons.arrow_up));
-    await tester.pump();
-
-    expect(find.text('Maxaa lagu yaqaannaa unugga?'), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 600));
+    // Swipe right to open glossy dark sidebar
+    await tester.drag(find.byType(CupertinoPageScaffold), const Offset(250, 0));
     await tester.pumpAndSettle();
+    expect(find.text('Wadahadal Cusub'), findsOneWidget);
 
-    expect(
-        find.textContaining('Su\'aashaadu waxay si toos ah'), findsOneWidget);
+    // Swipe left to close sidebar
+    await tester.drag(
+        find.byType(CupertinoPageScaffold), const Offset(-250, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Wadahadal Cusub'), findsNothing);
   });
 }

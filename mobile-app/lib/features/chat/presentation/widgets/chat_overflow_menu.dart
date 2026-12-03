@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/cupertino.dart';
@@ -230,19 +231,33 @@ class _UsageMeterBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = AppColors.primary(context);
+    final isDark = AppColors.isDark(context);
+    final remaining = (limit - used).clamp(0, limit);
 
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.s12),
+      padding: const EdgeInsets.all(14),
       decoration: ShapeDecoration(
-        color: AppColors.cardBackground(context).withValues(alpha: 0.65),
+        color: isDark
+            ? const Color(0xFF141418)
+            : AppColors.cardBackground(context).withValues(alpha: 0.9),
         shape: AppSpacing.continuousShape(
-          AppSpacing.radiusMedium,
-          side: BorderSide(color: AppColors.separator(context), width: 0.5),
+          AppSpacing.radiusCard,
+          side: BorderSide(
+            color: accent.withValues(alpha: isDark ? 0.25 : 0.16),
+            width: 0.8,
+          ),
         ),
+        shadows: [
+          BoxShadow(
+            color: accent.withValues(alpha: isDark ? 0.10 : 0.06),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: TweenAnimationBuilder<double>(
         tween: Tween<double>(begin: 0, end: percent),
-        duration: const Duration(milliseconds: 650),
+        duration: const Duration(milliseconds: 700),
         curve: Curves.easeOutCubic,
         builder: (context, animatedValue, _) {
           final pctText = '${(animatedValue * 100).round()}%';
@@ -251,52 +266,61 @@ class _UsageMeterBox extends StatelessWidget {
             children: [
               Row(
                 children: [
+                  SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: CustomPaint(
+                      painter: _RingPainter(
+                        progress: animatedValue.clamp(0.0, 1.0),
+                        trackColor: AppColors.separator(context),
+                        progressColor: accent,
+                      ),
+                      child: Center(
+                        child: Text(
+                          pctText,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            color: accent,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.s12),
                   Expanded(
-                    child: Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(CupertinoIcons.chart_bar_alt_fill,
-                            size: 15, color: accent),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            'Isticmaalka Maanta',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.label(context),
-                            ),
+                        Text(
+                          'Isticmaalka Maanta',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.label(context),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '$used / $limit su\'aalood',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.secondaryLabel(context),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(width: AppSpacing.s8),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.14),
-                      borderRadius:
-                          BorderRadius.circular(AppSpacing.radiusPill),
-                    ),
-                    child: Text(
-                      pctText,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: accent,
-                      ),
-                    ),
-                  ),
                 ],
               ),
-              const SizedBox(height: AppSpacing.s8),
+              const SizedBox(height: AppSpacing.s12),
               ClipRRect(
                 borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
                 child: Container(
-                  height: 7,
+                  height: 6,
                   width: double.infinity,
                   color: AppColors.separator(context),
                   child: Align(
@@ -308,19 +332,43 @@ class _UsageMeterBox extends StatelessWidget {
                           color: accent,
                           borderRadius:
                               BorderRadius.circular(AppSpacing.radiusPill),
+                          boxShadow: [
+                            BoxShadow(
+                              color: accent.withValues(alpha: 0.45),
+                              blurRadius: 6,
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                '$used / $limit su\'aalood maanta',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  color: AppColors.secondaryLabel(context),
-                ),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Text(
+                      'La adeegsaday: $used',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppColors.tertiaryLabel(context),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.s8),
+                  Text(
+                    '$remaining hadhay',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: accent,
+                    ),
+                  ),
+                ],
               ),
             ],
           );
@@ -328,6 +376,49 @@ class _UsageMeterBox extends StatelessWidget {
       ),
     );
   }
+}
+
+class _RingPainter extends CustomPainter {
+  final double progress;
+  final Color trackColor;
+  final Color progressColor;
+
+  const _RingPainter({
+    required this.progress,
+    required this.trackColor,
+    required this.progressColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (size.width - 4) / 2;
+
+    final trackPaint = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.5;
+
+    final progressPaint = Paint()
+      ..color = progressColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.5
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawCircle(center, radius, trackPaint);
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -math.pi / 2,
+      2 * math.pi * progress,
+      false,
+      progressPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _RingPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.progressColor != progressColor;
 }
 
 class _OverflowMenuItem extends StatelessWidget {
