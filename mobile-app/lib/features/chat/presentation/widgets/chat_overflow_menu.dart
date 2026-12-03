@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/storage/session_provider.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -49,6 +50,7 @@ class _ChatOverflowOverlay extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final student = ref.watch(studentProvider);
     final notifier = ref.read(studentProvider.notifier);
+    final strings = AppStrings(student.language);
     final isDark = AppColors.isDark(context);
     final topOffset = MediaQuery.of(context).padding.top + 60;
 
@@ -112,6 +114,7 @@ class _ChatOverflowOverlay extends ConsumerWidget {
                               used: student.dailyQueriesUsed,
                               limit: student.dailyQueriesLimit,
                               percent: student.usagePercent,
+                              strings: strings,
                             ),
                           ),
                           Container(
@@ -136,8 +139,8 @@ class _ChatOverflowOverlay extends ConsumerWidget {
                                 Expanded(
                                   child: Text(
                                     isDark
-                                        ? 'Muuqaalka Habeenkii'
-                                        : 'Muuqaalka Maalintii',
+                                        ? strings.darkMode
+                                        : strings.lightMode,
                                     style:
                                         AppTypography.callout(context).copyWith(
                                       fontSize: 15,
@@ -159,10 +162,24 @@ class _ChatOverflowOverlay extends ConsumerWidget {
                           Container(
                               height: 0.5, color: AppColors.separator(context)),
 
+                          // 2b. Language Switcher Row (EN <-> SO)
+                          _OverflowMenuItem(
+                            icon: CupertinoIcons.globe,
+                            label:
+                                '${strings.appLanguage}: ${student.language == 'so' ? 'Somali' : 'English'}',
+                            onTap: () {
+                              notifier.setLanguage(
+                                student.language == 'so' ? 'en' : 'so',
+                              );
+                            },
+                          ),
+                          Container(
+                              height: 0.5, color: AppColors.separator(context)),
+
                           // 3. Menu Actions
                           _OverflowMenuItem(
                             icon: CupertinoIcons.slider_horizontal_3,
-                            label: 'Habaynta AI-ga & Maaddada',
+                            label: strings.aiPreferences,
                             onTap: () {
                               Navigator.of(context).pop();
                               onOpenFilters();
@@ -170,7 +187,7 @@ class _ChatOverflowOverlay extends ConsumerWidget {
                           ),
                           _OverflowMenuItem(
                             icon: CupertinoIcons.book,
-                            label: 'Maktabadda Buugaagta',
+                            label: strings.library,
                             onTap: () {
                               Navigator.of(context).pop();
                               context.push(AppRoutes.library);
@@ -178,7 +195,7 @@ class _ChatOverflowOverlay extends ConsumerWidget {
                           ),
                           _OverflowMenuItem(
                             icon: CupertinoIcons.doc_text,
-                            label: 'Imtixaanaadka',
+                            label: strings.exams,
                             onTap: () {
                               Navigator.of(context).pop();
                               context.push(AppRoutes.exams);
@@ -186,17 +203,17 @@ class _ChatOverflowOverlay extends ConsumerWidget {
                           ),
                           _OverflowMenuItem(
                             icon: CupertinoIcons.settings,
-                            label: 'Habaynta & Profile',
+                            label: strings.settings,
                             onTap: () {
                               Navigator.of(context).pop();
-                              context.push(AppRoutes.profile);
+                              context.push(AppRoutes.settings);
                             },
                           ),
                           Container(
                               height: 0.5, color: AppColors.separator(context)),
                           _OverflowMenuItem(
                             icon: CupertinoIcons.trash,
-                            label: 'Nadiifi Wadahadalka',
+                            label: strings.clearChat,
                             isDestructive: true,
                             onTap: () {
                               Navigator.of(context).pop();
@@ -221,11 +238,13 @@ class _UsageMeterBox extends StatelessWidget {
   final int used;
   final int limit;
   final double percent;
+  final AppStrings strings;
 
   const _UsageMeterBox({
     required this.used,
     required this.limit,
     required this.percent,
+    required this.strings,
   });
 
   @override
@@ -293,7 +312,7 @@ class _UsageMeterBox extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Isticmaalka Maanta',
+                          strings.usageToday,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -304,7 +323,7 @@ class _UsageMeterBox extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '$used / $limit su\'aalood',
+                          '$used / $limit ${strings.questionsToday}',
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w500,
@@ -350,7 +369,7 @@ class _UsageMeterBox extends StatelessWidget {
                 children: [
                   Flexible(
                     child: Text(
-                      'La adeegsaday: $used',
+                      '${strings.usedLabel}: $used',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -361,7 +380,7 @@ class _UsageMeterBox extends StatelessWidget {
                   ),
                   const SizedBox(width: AppSpacing.s8),
                   Text(
-                    '$remaining hadhay',
+                    '$remaining ${strings.leftLabel}',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,

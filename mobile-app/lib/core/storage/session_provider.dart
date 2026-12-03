@@ -24,34 +24,45 @@ class StudentState {
   final String curriculum; // "somaliland" or "somalia_federal"
   final String? state; // "puntland", "banaadir", etc.
   final int grade; // 1 - 12
+  final String language; // "en" (default) or "so"
   final bool isLoggedIn;
-  final bool textbooksOnly; // Toggle: Textbooks only vs Web fallback
-  final String activeSubject; // "Dhammaan" or specific subject
+  final bool textbooksOnly;
+  final String activeSubject;
   final Brightness? brightnessOverride; // null = follow system
   final int dailyQueriesUsed;
   final int dailyQueriesLimit;
+  final bool hapticsEnabled;
+  final bool notificationsEnabled;
+  final bool appLockEnabled;
+  final bool improveModelData;
+  final double cachedMb;
   final List<ChatThreadSummary> threads;
   final String activeThreadId;
 
   const StudentState({
     this.phone,
-    this.name = "Arday",
+    this.name = "Student",
     this.curriculum = "somaliland",
     this.state,
     this.grade = 12,
+    this.language = "en",
     this.isLoggedIn = true,
     this.textbooksOnly = true,
-    this.activeSubject = "Dhammaan",
+    this.activeSubject = "All Subjects",
     this.brightnessOverride,
     this.dailyQueriesUsed = 17,
     this.dailyQueriesLimit = 25,
+    this.hapticsEnabled = true,
+    this.notificationsEnabled = true,
+    this.appLockEnabled = false,
+    this.improveModelData = true,
+    this.cachedMb = 42.5,
     this.threads = const [
       ChatThreadSummary(id: 't1', title: 'Sidee wadnuhu dhiigga u wareejiyaa?'),
-      ChatThreadSummary(id: 't2', title: 'Formula-yada Newton ee Dhaqdhaqaaqa'),
-      ChatThreadSummary(id: 't3', title: 'Imtixaanka Qaranka 2023 Biology G12'),
-      ChatThreadSummary(id: 't4', title: 'Jawaabaha Buugga Kiimikada Bogga 88'),
-      ChatThreadSummary(
-          id: 't5', title: 'Xeerarka Tarbiyada & Aadaabta Islaamka'),
+      ChatThreadSummary(id: 't2', title: 'Newton\'s Laws of Motion'),
+      ChatThreadSummary(id: 't3', title: 'National Exam 2023 Biology G12'),
+      ChatThreadSummary(id: 't4', title: 'Chemistry Textbook Page 88'),
+      ChatThreadSummary(id: 't5', title: 'Xeerarka Tarbiyada & Aadaabta'),
     ],
     this.activeThreadId = 't1',
   });
@@ -66,6 +77,7 @@ class StudentState {
     String? curriculum,
     String? state,
     int? grade,
+    String? language,
     bool? isLoggedIn,
     bool? textbooksOnly,
     String? activeSubject,
@@ -73,6 +85,11 @@ class StudentState {
     bool clearBrightnessOverride = false,
     int? dailyQueriesUsed,
     int? dailyQueriesLimit,
+    bool? hapticsEnabled,
+    bool? notificationsEnabled,
+    bool? appLockEnabled,
+    bool? improveModelData,
+    double? cachedMb,
     List<ChatThreadSummary>? threads,
     String? activeThreadId,
   }) {
@@ -82,6 +99,7 @@ class StudentState {
       curriculum: curriculum ?? this.curriculum,
       state: state ?? this.state,
       grade: grade ?? this.grade,
+      language: language ?? this.language,
       isLoggedIn: isLoggedIn ?? this.isLoggedIn,
       textbooksOnly: textbooksOnly ?? this.textbooksOnly,
       activeSubject: activeSubject ?? this.activeSubject,
@@ -90,6 +108,11 @@ class StudentState {
           : (brightnessOverride ?? this.brightnessOverride),
       dailyQueriesUsed: dailyQueriesUsed ?? this.dailyQueriesUsed,
       dailyQueriesLimit: dailyQueriesLimit ?? this.dailyQueriesLimit,
+      hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
+      notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
+      appLockEnabled: appLockEnabled ?? this.appLockEnabled,
+      improveModelData: improveModelData ?? this.improveModelData,
+      cachedMb: cachedMb ?? this.cachedMb,
       threads: threads ?? this.threads,
       activeThreadId: activeThreadId ?? this.activeThreadId,
     );
@@ -99,12 +122,23 @@ class StudentState {
 class StudentNotifier extends StateNotifier<StudentState> {
   StudentNotifier() : super(const StudentState());
 
+  void setName(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isNotEmpty) {
+      state = state.copyWith(name: trimmed);
+    }
+  }
+
   void setCurriculum(String curriculum, {String? federalState}) {
     state = state.copyWith(curriculum: curriculum, state: federalState);
   }
 
   void setGrade(int grade) {
     state = state.copyWith(grade: grade);
+  }
+
+  void setLanguage(String language) {
+    state = state.copyWith(language: language);
   }
 
   void toggleTextbooksOnly(bool value) {
@@ -119,6 +153,30 @@ class StudentNotifier extends StateNotifier<StudentState> {
     state = state.copyWith(
       brightnessOverride: isDark ? Brightness.dark : Brightness.light,
     );
+  }
+
+  void setSystemTheme() {
+    state = state.copyWith(clearBrightnessOverride: true);
+  }
+
+  void setHapticsEnabled(bool value) {
+    state = state.copyWith(hapticsEnabled: value);
+  }
+
+  void setNotificationsEnabled(bool value) {
+    state = state.copyWith(notificationsEnabled: value);
+  }
+
+  void setAppLockEnabled(bool value) {
+    state = state.copyWith(appLockEnabled: value);
+  }
+
+  void setImproveModelData(bool value) {
+    state = state.copyWith(improveModelData: value);
+  }
+
+  void clearAppCache() {
+    state = state.copyWith(cachedMb: 0.0);
   }
 
   void incrementUsage() {
@@ -146,6 +204,10 @@ class StudentNotifier extends StateNotifier<StudentState> {
         ? (updated.isNotEmpty ? updated.first.id : '')
         : state.activeThreadId;
     state = state.copyWith(threads: updated, activeThreadId: nextActive);
+  }
+
+  void clearAllThreads() {
+    state = state.copyWith(threads: const [], activeThreadId: '');
   }
 
   void logout() {

@@ -14,26 +14,22 @@ class LibraryScreen extends ConsumerWidget {
 
   static const List<Map<String, dynamic>> dummyBooks = [
     {
-      "subject": "Bayooloji",
+      "subject": "Biology",
       "pages": 240,
       "icon": CupertinoIcons.leaf_arrow_circlepath
     },
-    {"subject": "Kiimiko", "pages": 210, "icon": CupertinoIcons.lab_flask},
-    {"subject": "Fiisigis", "pages": 260, "icon": CupertinoIcons.bolt},
-    {"subject": "Xisaab", "pages": 310, "icon": CupertinoIcons.function},
-    {"subject": "Af-Soomaali", "pages": 180, "icon": CupertinoIcons.text_quote},
+    {"subject": "Chemistry", "pages": 210, "icon": CupertinoIcons.lab_flask},
+    {"subject": "Physics", "pages": 260, "icon": CupertinoIcons.bolt},
+    {"subject": "Mathematics", "pages": 310, "icon": CupertinoIcons.function},
+    {"subject": "Somali", "pages": 180, "icon": CupertinoIcons.text_quote},
     {
       "subject": "English Language",
       "pages": 195,
       "icon": CupertinoIcons.textformat_abc
     },
-    {"subject": "Taariikh", "pages": 160, "icon": CupertinoIcons.compass},
-    {"subject": "Juqraafi", "pages": 175, "icon": CupertinoIcons.globe},
-    {
-      "subject": "Tarbiyada Islaamka",
-      "pages": 190,
-      "icon": CupertinoIcons.book
-    },
+    {"subject": "History", "pages": 160, "icon": CupertinoIcons.compass},
+    {"subject": "Geography", "pages": 175, "icon": CupertinoIcons.globe},
+    {"subject": "Islamic Studies", "pages": 190, "icon": CupertinoIcons.book},
   ];
 
   @override
@@ -59,7 +55,7 @@ class LibraryScreen extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         CupertinoSearchTextField(
-                          placeholder: "Ka raadi buug ama mawduuc...",
+                          placeholder: "Search textbooks or topics...",
                           borderRadius:
                               BorderRadius.circular(AppSpacing.radiusPill),
                           backgroundColor: AppColors.cardBackground(context),
@@ -67,7 +63,7 @@ class LibraryScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: AppSpacing.s16),
                         Text(
-                          "Buugaagta Fasal ${student.grade} (${student.curriculum == 'somaliland' ? 'Somaliland' : 'Somalia Federal'})",
+                          "Grade ${student.grade} Textbooks (${student.curriculum == 'somaliland' ? 'Somaliland' : 'Somalia Federal'})",
                           style: AppTypography.subhead(context),
                         ),
                         const SizedBox(height: AppSpacing.s12),
@@ -113,7 +109,7 @@ class LibraryScreen extends ConsumerWidget {
                                   style: AppTypography.headline(context)),
                               const SizedBox(height: 2),
                               Text(
-                                "${book["pages"]} bog · Fasal ${student.grade}",
+                                "${book["pages"]} pages · Grade ${student.grade}",
                                 style: AppTypography.caption(context),
                               ),
                               const SizedBox(height: AppSpacing.s8),
@@ -135,7 +131,7 @@ class LibraryScreen extends ConsumerWidget {
                                     ),
                                     const SizedBox(width: 4),
                                     Text(
-                                      "Akhri",
+                                      "Read",
                                       style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.bold,
@@ -165,10 +161,10 @@ class LibraryScreen extends ConsumerWidget {
             child: IosFloatingHeader(
               leading: IosGlassCircleButton(
                 icon: CupertinoIcons.back,
-                semanticLabel: 'Dib u noqo',
+                semanticLabel: 'Back',
                 onPressed: () => context.pop(),
               ),
-              title: 'Maktabadda Buugaagta',
+              title: 'Textbook Library',
             ),
           ),
         ],

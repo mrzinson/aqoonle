@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -13,10 +14,51 @@ import '../../../../shared/widgets/ios_grouped_card.dart';
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
+  Future<void> _showEditNameDialog(
+    BuildContext context,
+    WidgetRef ref,
+    String currentName,
+  ) async {
+    final controller = TextEditingController(text: currentName);
+    await showCupertinoDialog<void>(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: const Text('Edit Name'),
+        content: Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.s12),
+          child: CupertinoTextField(
+            controller: controller,
+            autofocus: true,
+            placeholder: 'Your full name',
+          ),
+        ),
+        actions: [
+          CupertinoDialogAction(
+            child: const Text('Cancel'),
+            onPressed: () => Navigator.of(ctx).pop(),
+          ),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            child: const Text('Save'),
+            onPressed: () {
+              ref.read(studentProvider.notifier).setName(controller.text);
+              Navigator.of(ctx).pop();
+            },
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final student = ref.watch(studentProvider);
     final notifier = ref.read(studentProvider.notifier);
+    final accent = AppColors.primary(context);
+
+    final curriculumName =
+        student.curriculum == 'somaliland' ? 'Somaliland' : 'Somalia Federal';
 
     return CupertinoPageScaffold(
       backgroundColor: AppColors.background(context),
@@ -31,107 +73,103 @@ class ProfileScreen extends ConsumerWidget {
                 AppSpacing.s40,
               ),
               children: [
+                // Student Identity Card
                 IosCard(
-                  child: Row(
+                  child: Column(
                     children: [
                       Container(
-                        width: 54,
-                        height: 54,
+                        width: 72,
+                        height: 72,
+                        padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
-                          color: AppColors.primary(context),
                           shape: BoxShape.circle,
+                          color: accent.withValues(alpha: 0.12),
+                          border: Border.all(
+                            color: accent.withValues(alpha: 0.28),
+                            width: 1,
+                          ),
                         ),
-                        child: Center(
-                          child: Text(
-                            (student.name?.isNotEmpty ?? false)
-                                ? student.name![0].toUpperCase()
-                                : 'A',
-                            style: const TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold,
-                              color: CupertinoColors.white,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: accent,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Center(
+                            child: Text(
+                              (student.name?.isNotEmpty ?? false)
+                                  ? student.name![0].toUpperCase()
+                                  : 'A',
+                              style: const TextStyle(
+                                fontSize: 30,
+                                fontWeight: FontWeight.bold,
+                                color: CupertinoColors.white,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                      const SizedBox(width: AppSpacing.s16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(student.name ?? "Arday",
-                                style: AppTypography.title2(context)),
-                            const SizedBox(height: 2),
-                            Text(
-                              student.phone ?? "+252 61 •••••••",
-                              style: AppTypography.footnote(context),
-                            ),
-                            const SizedBox(height: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: AppColors.primary(context)
-                                    .withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(
-                                    AppSpacing.radiusPill),
-                              ),
-                              child: Text(
-                                "${student.curriculum == 'somaliland' ? 'Somaliland' : 'Somalia Federal'} · Fasal ${student.grade}",
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.primary(context),
-                                ),
-                              ),
-                            ),
-                          ],
+                      const SizedBox(height: AppSpacing.s12),
+                      Text(
+                        student.name ?? 'Student',
+                        style: AppTypography.title2(context),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        student.phone ?? '+252 61 •••••••',
+                        style: AppTypography.footnote(context),
+                      ),
+                      const SizedBox(height: AppSpacing.s12),
+                      CupertinoButton(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.s16,
+                          vertical: 7,
+                        ),
+                        color: AppColors.background(context),
+                        borderRadius:
+                            BorderRadius.circular(AppSpacing.radiusPill),
+                        minimumSize: const Size(44, 34),
+                        onPressed: () => _showEditNameDialog(
+                          context,
+                          ref,
+                          student.name ?? 'Student',
+                        ),
+                        child: Text(
+                          'Edit Name',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: accent,
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(height: AppSpacing.s24),
+
+                // Education & Curriculum
                 IosGroupedSection(
-                  header: 'WAXBARASHADA',
+                  header: 'EDUCATION',
                   children: [
                     _ProfileRow(
                       icon: CupertinoIcons.arrow_2_squarepath,
-                      title: "Beddel Manhajka",
-                      subtitle: student.curriculum == 'somaliland'
-                          ? 'Somaliland'
-                          : 'Somalia Federal',
+                      title: 'Change Curriculum',
+                      subtitle: curriculumName,
                       onTap: () => context.push(AppRoutes.onboardingCurriculum),
                     ),
                     _ProfileRow(
                       icon: CupertinoIcons.number,
-                      title: "Beddel Fasalka",
-                      subtitle: "Fasal ${student.grade}",
+                      title: 'Change Grade',
+                      subtitle: 'Grade ${student.grade}',
                       onTap: () => context.push(AppRoutes.onboardingGrade),
                     ),
                   ],
                 ),
                 const SizedBox(height: AppSpacing.s24),
+
+                // Account Sign Out (moved here from Settings)
                 IosGroupedSection(
-                  header: 'HABAYNTA APP-KA',
-                  children: [
-                    _ProfileRow(
-                      icon: CupertinoIcons.globe,
-                      title: "Luuqadda App-ka",
-                      subtitle: "Af-Soomaali",
-                      onTap: () {},
-                    ),
-                    _ProfileRow(
-                      icon: CupertinoIcons.cloud_download,
-                      title: "Buugaagta Offline-ka",
-                      subtitle: "3 buug ayaa soo degsan",
-                      onTap: () {},
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.s24),
-                IosGroupedSection(
-                  header: 'AKOONKA',
+                  header: 'SESSION',
                   children: [
                     CupertinoButton(
                       padding: const EdgeInsets.symmetric(
@@ -139,51 +177,22 @@ class ProfileScreen extends ConsumerWidget {
                         vertical: AppSpacing.s12,
                       ),
                       onPressed: () {
-                        notifier.logout();
-                        context.go(AppRoutes.login);
-                      },
-                      child: const Row(
-                        children: [
-                          Icon(CupertinoIcons.square_arrow_left,
-                              size: 20, color: AppColors.warning),
-                          SizedBox(width: AppSpacing.s12),
-                          Expanded(
-                            child: Text(
-                              "Ka bax Akoonka (Sign Out)",
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 16,
-                                color: AppColors.warning,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    CupertinoButton(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.s16,
-                        vertical: AppSpacing.s12,
-                      ),
-                      onPressed: () {
+                        HapticFeedback.lightImpact();
                         showCupertinoDialog<void>(
                           context: context,
                           builder: (ctx) => CupertinoAlertDialog(
-                            title: const Text(
-                                "Ma hubtaa inaad tirtirto akoonkaaga?"),
+                            title: const Text('Sign Out?'),
                             content: const Text(
-                              "Dhammaan taariikhdaada waxbarasho, dhibcahaaga, iyo su'aalahaagii hore waa la tirtiri doonaa si aan dib loogu soo celin karin.",
+                              'You will need to verify with WhatsApp or Google to sign back in.',
                             ),
                             actions: [
                               CupertinoDialogAction(
-                                child: const Text("Jooji"),
+                                child: const Text('Cancel'),
                                 onPressed: () => Navigator.of(ctx).pop(),
                               ),
                               CupertinoDialogAction(
                                 isDestructiveAction: true,
-                                child: const Text("Tirtir"),
+                                child: const Text('Sign Out'),
                                 onPressed: () {
                                   Navigator.of(ctx).pop();
                                   notifier.logout();
@@ -196,14 +205,15 @@ class ProfileScreen extends ConsumerWidget {
                       },
                       child: const Row(
                         children: [
-                          Icon(CupertinoIcons.trash,
-                              size: 20, color: AppColors.destructive),
+                          Icon(
+                            CupertinoIcons.square_arrow_left,
+                            size: 20,
+                            color: AppColors.destructive,
+                          ),
                           SizedBox(width: AppSpacing.s12),
                           Expanded(
                             child: Text(
-                              "Tirtir Akoonka (Delete Account)",
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              'Sign Out',
                               style: TextStyle(
                                 fontSize: 16,
                                 color: AppColors.destructive,
@@ -226,10 +236,10 @@ class ProfileScreen extends ConsumerWidget {
             child: IosFloatingHeader(
               leading: IosGlassCircleButton(
                 icon: CupertinoIcons.back,
-                semanticLabel: 'Dib u noqo',
+                semanticLabel: 'Back',
                 onPressed: () => context.pop(),
               ),
-              title: 'Habaynta & Profile-ka',
+              title: 'Profile',
             ),
           ),
         ],
@@ -258,7 +268,10 @@ class _ProfileRow extends StatelessWidget {
         horizontal: AppSpacing.s16,
         vertical: AppSpacing.s12,
       ),
-      onPressed: onTap,
+      onPressed: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
       child: Row(
         children: [
           Icon(icon, size: 20, color: AppColors.primary(context)),
@@ -282,8 +295,11 @@ class _ProfileRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: AppSpacing.s4),
-          Icon(CupertinoIcons.chevron_forward,
-              size: 14, color: AppColors.secondaryLabel(context)),
+          Icon(
+            CupertinoIcons.chevron_forward,
+            size: 14,
+            color: AppColors.secondaryLabel(context),
+          ),
         ],
       ),
     );

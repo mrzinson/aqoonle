@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/storage/session_provider.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -150,6 +151,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   @override
   Widget build(BuildContext context) {
     final student = ref.watch(studentProvider);
+    final strings = AppStrings(student.language);
     final topPadding = MediaQuery.of(context).padding.top + 68;
     final sidebarWidth = _sidebarWidth(context);
 
@@ -164,11 +166,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             TelegramWallpaper(
               child: _messages.isEmpty
                   ? _NewChatWelcomeView(
-                      studentName: student.name ?? 'Arday',
+                      studentName: student.name ?? 'Student',
                       curriculumLabel: student.curriculum == 'somaliland'
                           ? 'Somaliland'
                           : 'Somalia Federal',
                       grade: student.grade,
+                      strings: strings,
                       onPromptTap: _handleSendMessage,
                     )
                   : ListView.builder(
@@ -202,8 +205,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   onPressed: _openSidebar,
                 ),
                 middle: _TelegramBrandPill(
-                  title: 'Aqoonle AI',
-                  subtitle: '${student.activeSubject} · Fasal ${student.grade}',
+                  title: strings.aiTitle,
+                  subtitle:
+                      '${student.activeSubject} · ${strings.gradeWord} ${student.grade}',
                   onTap: _openToggleSheet,
                 ),
                 trailing: IosGlassActionPill(
@@ -281,20 +285,28 @@ class _NewChatWelcomeView extends StatelessWidget {
   final String studentName;
   final String curriculumLabel;
   final int grade;
+  final AppStrings strings;
   final Function(String prompt) onPromptTap;
 
   const _NewChatWelcomeView({
     required this.studentName,
     required this.curriculumLabel,
     required this.grade,
+    required this.strings,
     required this.onPromptTap,
   });
 
-  static const List<String> _quickPrompts = [
-    'Sharaxaad ka bixi casharka Bayoolojiga',
-    'Igu caawi xallinta su’aalaha Xisaabta',
-    'Diyaari imtixaan tijaabo ah oo Fasal 12 ah',
-  ];
+  List<String> get _quickPrompts => strings.isSo
+      ? const [
+          'Sharaxaad ka bixi casharka Bayoolojiga',
+          'Igu caawi xallinta su’aalaha Xisaabta',
+          'Diyaari imtixaan tijaabo ah oo Fasal 12 ah',
+        ]
+      : const [
+          'Explain cell division from Biology',
+          'Help me solve this Math equation',
+          'Practice Grade 12 National Exam',
+        ];
 
   @override
   Widget build(BuildContext context) {
@@ -356,13 +368,13 @@ class _NewChatWelcomeView extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.s8),
                   Text(
-                    'Ku soo dhowaw, $studentName',
+                    '${strings.welcomePrefix}, $studentName',
                     style: AppTypography.headline(context),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '$curriculumLabel · Fasal $grade',
+                    '$curriculumLabel · ${strings.gradeWord} $grade',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,

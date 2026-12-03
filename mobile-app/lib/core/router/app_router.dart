@@ -9,21 +9,22 @@ import '../../features/library/presentation/library_screen.dart';
 import '../../features/onboarding/presentation/curriculum_screen.dart';
 import '../../features/onboarding/presentation/grade_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
+import '../../features/settings/presentation/settings_screen.dart';
 
 class AppRoutes {
   static const String login = '/login';
   static const String whatsappVerify = '/whatsapp-verify';
   static const String onboardingCurriculum = '/onboarding/curriculum';
   static const String onboardingGrade = '/onboarding/grade';
-  static const String chat = '/chat'; // Main Home Screen
+  static const String chat = '/chat';
   static const String library = '/library';
   static const String exams = '/exams';
   static const String profile = '/profile';
+  static const String settings = '/settings';
 }
 
 final GoRouter appRouter = GoRouter(
-  initialLocation:
-      AppRoutes.chat, // Default entry, can route to login if unauthenticated
+  initialLocation: AppRoutes.chat,
   routes: [
     GoRoute(
       path: AppRoutes.chat,
@@ -74,6 +75,12 @@ final GoRouter appRouter = GoRouter(
       path: AppRoutes.profile,
       pageBuilder: (context, state) => const CupertinoPage(
         child: ProfileScreen(),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.settings,
+      pageBuilder: (context, state) => const CupertinoPage(
+        child: SettingsScreen(),
       ),
     ),
   ],

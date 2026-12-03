@@ -6,7 +6,7 @@ import 'package:aqoonle/main.dart';
 
 void main() {
   testWidgets(
-      'AqoonleApp renders clean AI message with Copy, Like, Dislike and feedback sheet',
+      'AqoonleApp defaults to English, supports overflow language toggle, Settings + Help, and Profile',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(375, 812);
     tester.view.devicePixelRatio = 1.0;
@@ -19,36 +19,62 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byIcon(CupertinoIcons.plus_bubble), findsOneWidget);
+    // Default English UI
+    expect(find.textContaining('Welcome back'), findsOneWidget);
 
-    // Send a message
-    await tester.enterText(
-      find.byType(CupertinoTextField),
-      'Maxaa lagu yaqaannaa unugga?',
-    );
-    await tester.pump();
-    await tester.tap(find.byIcon(CupertinoIcons.arrow_up));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
+    // Overflow menu has Language switcher + Settings link
+    await tester.tap(find.byIcon(CupertinoIcons.ellipsis_vertical));
+    await tester.pumpAndSettle();
+    expect(find.text('App Language: English'), findsOneWidget);
+
+    // Toggle language to Somali and back to English
+    await tester.tap(find.text('App Language: English'));
+    await tester.pumpAndSettle();
+    expect(find.text('Luuqadda App-ka: Somali'), findsOneWidget);
+    await tester.tap(find.text('Luuqadda App-ka: Somali'));
+    await tester.pumpAndSettle();
+    expect(find.text('App Language: English'), findsOneWidget);
+
+    // Open Settings screen
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('General'), findsOneWidget);
+    expect(find.text('Billing & Plan'), findsOneWidget);
+    expect(find.text('Usage & Limits'), findsOneWidget);
+    expect(find.text('History & Data'), findsOneWidget);
+    expect(find.text('Storage'), findsOneWidget);
+
+    // Open Help sheet from Settings header
+    await tester.tap(find.byIcon(CupertinoIcons.question_circle));
+    await tester.pumpAndSettle();
+    expect(find.text('Help & Support'), findsOneWidget);
+    expect(find.text('WhatsApp Support'), findsOneWidget);
+    expect(find.text('Email Support'), findsOneWidget);
+    await tester.tap(find.text('WhatsApp Support'));
     await tester.pumpAndSettle();
 
-    // No internet disclaimer or Aqoonle AI bubble header
-    expect(find.textContaining('internetka'), findsNothing);
-    expect(find.text('Internetka'), findsNothing);
-
-    // Copy, Like, Dislike action buttons exist
-    expect(find.byIcon(CupertinoIcons.doc_on_doc), findsOneWidget);
-    expect(find.byIcon(CupertinoIcons.hand_thumbsup), findsOneWidget);
-    expect(find.byIcon(CupertinoIcons.hand_thumbsdown), findsOneWidget);
-
-    // Tap Dislike -> opens feedback bottom popup sheet
-    await tester.tap(find.byIcon(CupertinoIcons.hand_thumbsdown));
+    // Search settings
+    await tester.enterText(find.byType(CupertinoSearchTextField), 'History');
     await tester.pumpAndSettle();
-    expect(find.text('Maxaa qaldamay?'), findsOneWidget);
-    expect(find.text('Dir Feedback'), findsOneWidget);
+    expect(find.text('History & Data'), findsOneWidget);
+    expect(find.text('Billing & Plan'), findsNothing);
 
-    await tester.tap(find.text('Dir Feedback'));
+    // Open History & Data and verify Improve toggle + Clear + Delete Account
+    await tester.tap(find.text('History & Data'));
     await tester.pumpAndSettle();
-    expect(find.byIcon(CupertinoIcons.hand_thumbsdown_fill), findsOneWidget);
+    expect(find.text('Improve Aqoonle for everyone'), findsOneWidget);
+    expect(find.text('Clear Chat History'), findsOneWidget);
+    expect(find.text('Delete Account'), findsOneWidget);
+
+    // Go back to Settings, clear search, and tap Profile card
+    await tester.tap(find.byIcon(CupertinoIcons.back));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(CupertinoSearchTextField), '');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Student'));
+    await tester.pumpAndSettle();
+    expect(find.text('Change Curriculum'), findsOneWidget);
+    expect(find.text('Change Grade'), findsOneWidget);
+    expect(find.text('Sign Out'), findsOneWidget);
   });
 }

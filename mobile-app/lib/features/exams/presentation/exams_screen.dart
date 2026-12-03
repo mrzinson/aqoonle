@@ -22,15 +22,15 @@ class _ExamsScreenState extends ConsumerState<ExamsScreen> {
   static const List<int> years = [2024, 2023, 2022, 2021, 2020];
 
   static const List<Map<String, dynamic>> examSubjects = [
-    {"subject": "Bayooloji", "questions": 50, "duration": 60},
-    {"subject": "Fiisigis", "questions": 50, "duration": 60},
-    {"subject": "Kiimiko", "questions": 50, "duration": 60},
-    {"subject": "Xisaab", "questions": 50, "duration": 75},
-    {"subject": "Af-Soomaali", "questions": 50, "duration": 60},
+    {"subject": "Biology", "questions": 50, "duration": 60},
+    {"subject": "Physics", "questions": 50, "duration": 60},
+    {"subject": "Chemistry", "questions": 50, "duration": 60},
+    {"subject": "Mathematics", "questions": 50, "duration": 75},
+    {"subject": "Somali", "questions": 50, "duration": 60},
     {"subject": "English", "questions": 50, "duration": 60},
-    {"subject": "Taariikh", "questions": 50, "duration": 60},
-    {"subject": "Juqraafi", "questions": 50, "duration": 60},
-    {"subject": "Tarbiyo", "questions": 50, "duration": 60},
+    {"subject": "History", "questions": 50, "duration": 60},
+    {"subject": "Geography", "questions": 50, "duration": 60},
+    {"subject": "Islamic Studies", "questions": 50, "duration": 60},
   ];
 
   @override
@@ -51,12 +51,12 @@ class _ExamsScreenState extends ConsumerState<ExamsScreen> {
               ),
               children: [
                 Text(
-                  "Imtixaanaadka Shahaadiga ee ${student.curriculum == 'somaliland' ? 'Somaliland' : 'Dawladda Federaalka'}",
+                  "${student.curriculum == 'somaliland' ? 'Somaliland' : 'Somalia Federal'} National Exams",
                   style: AppTypography.title2(context),
                 ),
                 const SizedBox(height: AppSpacing.s4),
                 Text(
-                  "Dooro sanadka iyo maaddada aad doonayso inaad ku tababarato.",
+                  "Choose a year and subject to start practicing.",
                   style: AppTypography.subhead(context),
                 ),
                 const SizedBox(height: AppSpacing.s16),
@@ -147,7 +147,7 @@ class _ExamsScreenState extends ConsumerState<ExamsScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  "${exam["questions"]} su'aalood · $_selectedYear · ${exam["duration"]} daqiiqo",
+                                  "${exam["questions"]} questions · $_selectedYear · ${exam["duration"]} min",
                                   style: AppTypography.caption(context),
                                 ),
                               ],
@@ -173,10 +173,10 @@ class _ExamsScreenState extends ConsumerState<ExamsScreen> {
             child: IosFloatingHeader(
               leading: IosGlassCircleButton(
                 icon: CupertinoIcons.back,
-                semanticLabel: 'Dib u noqo',
+                semanticLabel: 'Back',
                 onPressed: () => context.pop(),
               ),
-              title: 'Imtixaanaadkii Hore',
+              title: 'Past Exams',
             ),
           ),
         ],

@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/storage/session_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -22,16 +23,16 @@ class _ChatToggleSheetState extends ConsumerState<ChatToggleSheet> {
   double _dragOffset = 0.0;
 
   static const List<String> subjects = [
-    "Dhammaan",
-    "Bayooloji",
-    "Kiimiko",
-    "Fiisigis",
-    "Xisaab",
-    "Taariikh",
-    "Juqraafi",
-    "Af-Soomaali",
+    "All Subjects",
+    "Biology",
+    "Chemistry",
+    "Physics",
+    "Mathematics",
+    "History",
+    "Geography",
+    "Somali",
     "English",
-    "Tarbiyo",
+    "Islamic Studies",
   ];
 
   void _handleVerticalDragUpdate(DragUpdateDetails details) {
@@ -52,6 +53,7 @@ class _ChatToggleSheetState extends ConsumerState<ChatToggleSheet> {
   Widget build(BuildContext context) {
     final student = ref.watch(studentProvider);
     final notifier = ref.read(studentProvider.notifier);
+    final strings = AppStrings(student.language);
     final accent = AppColors.primary(context);
 
     return GestureDetector(
@@ -112,7 +114,7 @@ class _ChatToggleSheetState extends ConsumerState<ChatToggleSheet> {
                           children: [
                             Expanded(
                               child: Text(
-                                "Habaynta",
+                                strings.preferences,
                                 style: AppTypography.title2(context),
                               ),
                             ),
@@ -139,7 +141,7 @@ class _ChatToggleSheetState extends ConsumerState<ChatToggleSheet> {
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      "Buugaagta oo Qura",
+                                      strings.textbooksOnly,
                                       style: AppTypography.callout(context),
                                     ),
                                   ),
@@ -162,13 +164,13 @@ class _ChatToggleSheetState extends ConsumerState<ChatToggleSheet> {
                               child: Row(
                                 children: [
                                   Text(
-                                    "Manhajka",
+                                    strings.curriculum,
                                     style: AppTypography.callout(context),
                                   ),
                                   const SizedBox(width: AppSpacing.s12),
                                   Expanded(
                                     child: Text(
-                                      "${student.curriculum == 'somaliland' ? 'Somaliland' : 'Somalia Federal'} · Fasal ${student.grade}",
+                                      "${student.curriculum == 'somaliland' ? 'Somaliland' : 'Somalia Federal'} · ${strings.gradeWord} ${student.grade}",
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       textAlign: TextAlign.end,
@@ -185,7 +187,7 @@ class _ChatToggleSheetState extends ConsumerState<ChatToggleSheet> {
                       Padding(
                         padding: AppSpacing.screenPadding,
                         child: Text(
-                          "Maaddada",
+                          strings.subject,
                           style: AppTypography.headline(context)
                               .copyWith(fontSize: 16),
                         ),

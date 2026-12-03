@@ -2,11 +2,14 @@ import 'dart:ui';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/l10n/app_strings.dart';
+import '../../../../core/storage/session_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 
-class ChatInputBar extends StatefulWidget {
+class ChatInputBar extends ConsumerStatefulWidget {
   final Function(String text) onSend;
   final VoidCallback? onOpenFilters;
 
@@ -17,10 +20,10 @@ class ChatInputBar extends StatefulWidget {
   });
 
   @override
-  State<ChatInputBar> createState() => _ChatInputBarState();
+  ConsumerState<ChatInputBar> createState() => _ChatInputBarState();
 }
 
-class _ChatInputBarState extends State<ChatInputBar> {
+class _ChatInputBarState extends ConsumerState<ChatInputBar> {
   final TextEditingController _controller = TextEditingController();
   bool _canSend = false;
 
@@ -53,6 +56,9 @@ class _ChatInputBarState extends State<ChatInputBar> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = ref.watch(studentProvider.select((s) => s.language));
+    final strings = AppStrings(lang);
+
     return SafeArea(
       top: false,
       child: Padding(
@@ -105,7 +111,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                   Expanded(
                     child: CupertinoTextField(
                       controller: _controller,
-                      placeholder: "Fariin u qor Aqoonle AI...",
+                      placeholder: strings.messagePlaceholder,
                       placeholderStyle: TextStyle(
                         color: AppColors.secondaryLabel(context),
                         fontSize: 16,

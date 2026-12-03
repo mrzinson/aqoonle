@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/storage/session_provider.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -199,6 +200,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
   @override
   Widget build(BuildContext context) {
     final student = ref.watch(studentProvider);
+    final strings = AppStrings(student.language);
     final accent = AppColors.primary(context);
 
     final filteredThreads = _searchQuery.trim().isEmpty
@@ -347,7 +349,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                     children: [
                       _SidebarActionRow(
                         icon: CupertinoIcons.plus_bubble,
-                        label: 'Wadahadal Cusub',
+                        label: strings.newChat,
                         isHighlighted: true,
                         accent: accent,
                         onTap: () {
@@ -358,7 +360,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                       const SizedBox(height: 4),
                       _SidebarActionRow(
                         icon: CupertinoIcons.search,
-                        label: 'Raadi Wadahadal',
+                        label: strings.searchChats,
                         isHighlighted: _showSearch,
                         accent: accent,
                         onTap: _toggleSearch,
@@ -366,7 +368,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                       const SizedBox(height: 4),
                       _SidebarActionRow(
                         icon: CupertinoIcons.compass,
-                        label: 'Sahami (Explore)',
+                        label: strings.explore,
                         isHighlighted: false,
                         accent: accent,
                         onTap: () {
@@ -393,7 +395,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                           child: CupertinoSearchTextField(
                             controller: _searchController,
                             autofocus: true,
-                            placeholder: 'Ka raadi wadahadallada...',
+                            placeholder: strings.searchChatsPlaceholder,
                             style: const TextStyle(
                                 color: CupertinoColors.white, fontSize: 14),
                             placeholderStyle: TextStyle(
@@ -418,7 +420,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
                   child: Text(
-                    'WADAHADALLADII HORE',
+                    strings.recentChats,
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
@@ -508,7 +510,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                 // Original Bottom Navigation Links
                 _SidebarFooterLink(
                   icon: CupertinoIcons.book_fill,
-                  label: 'Maktabadda Buugaagta',
+                  label: strings.library,
                   onTap: () {
                     widget.onClose();
                     context.push(AppRoutes.library);
@@ -516,7 +518,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                 ),
                 _SidebarFooterLink(
                   icon: CupertinoIcons.doc_text_fill,
-                  label: 'Imtixaanaadkii Hore',
+                  label: strings.exams,
                   onTap: () {
                     widget.onClose();
                     context.push(AppRoutes.exams);
@@ -524,10 +526,10 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                 ),
                 _SidebarFooterLink(
                   icon: CupertinoIcons.gear_alt_fill,
-                  label: 'Habaynta & Profile-ka',
+                  label: strings.settings,
                   onTap: () {
                     widget.onClose();
-                    context.push(AppRoutes.profile);
+                    context.push(AppRoutes.settings);
                   },
                 ),
                 const SizedBox(height: AppSpacing.s8),
