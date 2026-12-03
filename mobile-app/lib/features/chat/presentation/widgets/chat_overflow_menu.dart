@@ -1,0 +1,379 @@
+import 'dart:ui';
+
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../../core/router/app_router.dart';
+import '../../../../core/storage/session_provider.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/theme/app_typography.dart';
+
+/// Displays an iOS-style animated frosted overflow menu anchored at the top-right.
+Future<void> showChatOverflowMenu({
+  required BuildContext context,
+  required VoidCallback onNewChat,
+  required VoidCallback onClearChat,
+}) {
+  return showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Xir liiska',
+    barrierColor: CupertinoColors.black.withValues(alpha: 0.18),
+    transitionDuration: const Duration(milliseconds: 240),
+    pageBuilder: (dialogContext, animation, secondaryAnimation) {
+      return _ChatOverflowOverlay(
+        animation: animation,
+        onNewChat: onNewChat,
+        onClearChat: onClearChat,
+      );
+    },
+  );
+}
+
+class _ChatOverflowOverlay extends ConsumerWidget {
+  final Animation<double> animation;
+  final VoidCallback onNewChat;
+  final VoidCallback onClearChat;
+
+  const _ChatOverflowOverlay({
+    required this.animation,
+    required this.onNewChat,
+    required this.onClearChat,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final student = ref.watch(studentProvider);
+    final notifier = ref.read(studentProvider.notifier);
+    final isDark = AppColors.isDark(context);
+    final topOffset = MediaQuery.of(context).padding.top + 60;
+
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: GestureDetector(
+            onTap: () => Navigator.of(context).pop(),
+            behavior: HitTestBehavior.translucent,
+          ),
+        ),
+        Positioned(
+          top: topOffset,
+          right: AppSpacing.s12,
+          child: FadeTransition(
+            opacity: curved,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.86, end: 1.0).animate(curved),
+              alignment: Alignment.topRight,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                  child: Container(
+                    width: 268,
+                    decoration: BoxDecoration(
+                      color: AppColors.glassFill(context),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: AppColors.glassBorder(context),
+                        width: 0.7,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: CupertinoColors.black.withValues(
+                            alpha: isDark ? 0.48 : 0.14,
+                          ),
+                          blurRadius: 28,
+                          offset: const Offset(0, 12),
+                        ),
+                      ],
+                    ),
+                    child: DefaultTextStyle(
+                      style: AppTypography.body(context).copyWith(
+                        decoration: TextDecoration.none,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // 1. Animated Usage Percentage Box
+                          Padding(
+                            padding: const EdgeInsets.all(AppSpacing.s12),
+                            child: _UsageMeterBox(
+                              used: student.dailyQueriesUsed,
+                              limit: student.dailyQueriesLimit,
+                              percent: student.usagePercent,
+                            ),
+                          ),
+                          Container(
+                              height: 0.5, color: AppColors.separator(context)),
+
+                          // 2. Dark / Light Mode Toggle Row
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.s16,
+                              vertical: 10,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  isDark
+                                      ? CupertinoIcons.moon_stars_fill
+                                      : CupertinoIcons.sun_max_fill,
+                                  size: 19,
+                                  color: AppColors.primary(context),
+                                ),
+                                const SizedBox(width: AppSpacing.s12),
+                                Expanded(
+                                  child: Text(
+                                    isDark
+                                        ? 'Muuqaalka Habeenkii'
+                                        : 'Muuqaalka Maalintii',
+                                    style:
+                                        AppTypography.callout(context).copyWith(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                                CupertinoSwitch(
+                                  value: isDark,
+                                  activeTrackColor: AppColors.primary(context),
+                                  onChanged: (val) {
+                                    HapticFeedback.selectionClick();
+                                    notifier.setDarkMode(val);
+                                  },
+                                ),
+                              ],
+                            ),
+                          ),
+                          Container(
+                              height: 0.5, color: AppColors.separator(context)),
+
+                          // 3. Menu Actions
+                          _OverflowMenuItem(
+                            icon: CupertinoIcons.square_pencil,
+                            label: 'Wadahadal Cusub',
+                            onTap: () {
+                              Navigator.of(context).pop();
+                              onNewChat();
+                            },
+                          ),
+                          _OverflowMenuItem(
+                            icon: CupertinoIcons.book,
+                            label: 'Maktabadda Buugaagta',
+                            onTap: () {
+                              Navigator.of(context).pop();
+                              context.push(AppRoutes.library);
+                            },
+                          ),
+                          _OverflowMenuItem(
+                            icon: CupertinoIcons.doc_text,
+                            label: 'Imtixaanaadka',
+                            onTap: () {
+                              Navigator.of(context).pop();
+                              context.push(AppRoutes.exams);
+                            },
+                          ),
+                          _OverflowMenuItem(
+                            icon: CupertinoIcons.settings,
+                            label: 'Habaynta & Profile',
+                            onTap: () {
+                              Navigator.of(context).pop();
+                              context.push(AppRoutes.profile);
+                            },
+                          ),
+                          Container(
+                              height: 0.5, color: AppColors.separator(context)),
+                          _OverflowMenuItem(
+                            icon: CupertinoIcons.trash,
+                            label: 'Nadiifi Wadahadalka',
+                            isDestructive: true,
+                            onTap: () {
+                              Navigator.of(context).pop();
+                              onClearChat();
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _UsageMeterBox extends StatelessWidget {
+  final int used;
+  final int limit;
+  final double percent;
+
+  const _UsageMeterBox({
+    required this.used,
+    required this.limit,
+    required this.percent,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppColors.primary(context);
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.s12),
+      decoration: ShapeDecoration(
+        color: AppColors.cardBackground(context).withValues(alpha: 0.65),
+        shape: AppSpacing.continuousShape(
+          AppSpacing.radiusMedium,
+          side: BorderSide(color: AppColors.separator(context), width: 0.5),
+        ),
+      ),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: 0, end: percent),
+        duration: const Duration(milliseconds: 650),
+        curve: Curves.easeOutCubic,
+        builder: (context, animatedValue, _) {
+          final pctText = '${(animatedValue * 100).round()}%';
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Icon(CupertinoIcons.chart_bar_alt_fill,
+                            size: 15, color: accent),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            'Isticmaalka Maanta',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.label(context),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.s8),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.14),
+                      borderRadius:
+                          BorderRadius.circular(AppSpacing.radiusPill),
+                    ),
+                    child: Text(
+                      pctText,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: accent,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.s8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+                child: Container(
+                  height: 7,
+                  width: double.infinity,
+                  color: AppColors.separator(context),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: FractionallySizedBox(
+                      widthFactor: animatedValue.clamp(0.0, 1.0),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: accent,
+                          borderRadius:
+                              BorderRadius.circular(AppSpacing.radiusPill),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '$used / $limit su\'aalood maanta',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: AppColors.secondaryLabel(context),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _OverflowMenuItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool isDestructive;
+
+  const _OverflowMenuItem({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.isDestructive = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color =
+        isDestructive ? AppColors.destructive : AppColors.label(context);
+
+    return CupertinoButton(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s16,
+        vertical: 11,
+      ),
+      minimumSize: const Size(double.infinity, 42),
+      onPressed: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: Row(
+        children: [
+          Icon(icon, size: 19, color: color),
+          const SizedBox(width: AppSpacing.s12),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w500,
+                color: color,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

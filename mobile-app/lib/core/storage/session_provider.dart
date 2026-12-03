@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class StudentState {
@@ -9,6 +10,9 @@ class StudentState {
   final bool isLoggedIn;
   final bool textbooksOnly; // Toggle: Textbooks only vs Web fallback
   final String activeSubject; // "Dhammaan" or specific subject
+  final Brightness? brightnessOverride; // null = follow system
+  final int dailyQueriesUsed;
+  final int dailyQueriesLimit;
 
   const StudentState({
     this.phone,
@@ -16,10 +20,17 @@ class StudentState {
     this.curriculum = "somaliland",
     this.state,
     this.grade = 12,
-    this.isLoggedIn = true, // Default true for preview
+    this.isLoggedIn = true,
     this.textbooksOnly = true,
     this.activeSubject = "Dhammaan",
+    this.brightnessOverride,
+    this.dailyQueriesUsed = 17,
+    this.dailyQueriesLimit = 25,
   });
+
+  double get usagePercent => dailyQueriesLimit <= 0
+      ? 0.0
+      : (dailyQueriesUsed / dailyQueriesLimit).clamp(0.0, 1.0);
 
   StudentState copyWith({
     String? phone,
@@ -30,6 +41,10 @@ class StudentState {
     bool? isLoggedIn,
     bool? textbooksOnly,
     String? activeSubject,
+    Brightness? brightnessOverride,
+    bool clearBrightnessOverride = false,
+    int? dailyQueriesUsed,
+    int? dailyQueriesLimit,
   }) {
     return StudentState(
       phone: phone ?? this.phone,
@@ -40,6 +55,11 @@ class StudentState {
       isLoggedIn: isLoggedIn ?? this.isLoggedIn,
       textbooksOnly: textbooksOnly ?? this.textbooksOnly,
       activeSubject: activeSubject ?? this.activeSubject,
+      brightnessOverride: clearBrightnessOverride
+          ? null
+          : (brightnessOverride ?? this.brightnessOverride),
+      dailyQueriesUsed: dailyQueriesUsed ?? this.dailyQueriesUsed,
+      dailyQueriesLimit: dailyQueriesLimit ?? this.dailyQueriesLimit,
     );
   }
 }
@@ -52,15 +72,27 @@ class StudentNotifier extends StateNotifier<StudentState> {
   }
 
   void setGrade(int grade) {
-    state = this.state.copyWith(grade: grade);
+    state = state.copyWith(grade: grade);
   }
 
   void toggleTextbooksOnly(bool value) {
-    state = this.state.copyWith(textbooksOnly: value);
+    state = state.copyWith(textbooksOnly: value);
   }
 
   void setActiveSubject(String subject) {
-    state = this.state.copyWith(activeSubject: subject);
+    state = state.copyWith(activeSubject: subject);
+  }
+
+  void setDarkMode(bool isDark) {
+    state = state.copyWith(
+      brightnessOverride: isDark ? Brightness.dark : Brightness.light,
+    );
+  }
+
+  void incrementUsage() {
+    if (state.dailyQueriesUsed < state.dailyQueriesLimit) {
+      state = state.copyWith(dailyQueriesUsed: state.dailyQueriesUsed + 1);
+    }
   }
 
   void logout() {

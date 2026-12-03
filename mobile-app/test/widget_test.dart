@@ -5,7 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:aqoonle/main.dart';
 
 void main() {
-  testWidgets('AqoonleApp shows centered welcome card and sends a message', (
+  testWidgets(
+      'AqoonleApp renders compact welcome card, overflow menu, and sends messages',
+      (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
@@ -18,6 +20,17 @@ void main() {
     expect(find.text('Aqoonle AI'), findsOneWidget);
     expect(find.textContaining('Ku soo dhowaw'), findsOneWidget);
 
+    // Open overflow menu via three-dots icon
+    await tester.tap(find.byIcon(CupertinoIcons.ellipsis_vertical));
+    await tester.pumpAndSettle();
+    expect(find.text('Isticmaalka Maanta'), findsOneWidget);
+    expect(find.text('68%'), findsOneWidget);
+
+    // Close menu by tapping backdrop
+    await tester.tapAt(const Offset(20, 200));
+    await tester.pumpAndSettle();
+
+    // Send a message
     await tester.enterText(
         find.byType(CupertinoTextField), 'Maxaa lagu yaqaannaa unugga?');
     await tester.pump();

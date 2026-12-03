@@ -15,6 +15,7 @@ import '../../../../shared/widgets/telegram_wallpaper.dart';
 import '../domain/chat_message.dart';
 import 'widgets/chat_input_bar.dart';
 import 'widgets/chat_message_item.dart';
+import 'widgets/chat_overflow_menu.dart';
 import 'widgets/chat_sidebar.dart';
 import 'widgets/chat_toggle_sheet.dart';
 
@@ -65,6 +66,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   void _handleSendMessage(String text) {
     final student = ref.read(studentProvider);
+    ref.read(studentProvider.notifier).incrementUsage();
     final userMessage = ChatMessageModel(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       role: "user",
@@ -162,16 +164,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               trailing: IosGlassActionPill(
                 actions: [
                   IosPillAction(
-                    icon: CupertinoIcons.square_pencil,
-                    color: AppColors.primary(context),
-                    semanticLabel: 'Wadahadal cusub',
-                    onPressed: _handleNewChat,
-                  ),
-                  IosPillAction(
                     icon: CupertinoIcons.slider_horizontal_3,
                     color: AppColors.primary(context),
                     semanticLabel: 'Habaynta',
                     onPressed: _openToggleSheet,
+                  ),
+                  IosPillAction(
+                    icon: CupertinoIcons.ellipsis_vertical,
+                    color: AppColors.primary(context),
+                    semanticLabel: 'Menu-ga',
+                    onPressed: () => showChatOverflowMenu(
+                      context: context,
+                      onNewChat: _handleNewChat,
+                      onClearChat: _handleNewChat,
+                    ),
                   ),
                 ],
               ),
@@ -237,32 +243,37 @@ class _NewChatWelcomeView extends StatelessWidget {
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.s24,
-          80,
+          76,
           AppSpacing.s24,
-          104,
+          100,
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(AppSpacing.radiusSheet),
+          borderRadius: BorderRadius.circular(20),
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
             child: Container(
               width: double.infinity,
-              constraints: const BoxConstraints(maxWidth: 360),
-              padding: const EdgeInsets.all(AppSpacing.s20),
+              constraints: const BoxConstraints(maxWidth: 282),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.s16,
+                AppSpacing.s16,
+                AppSpacing.s16,
+                AppSpacing.s12,
+              ),
               decoration: BoxDecoration(
                 color: AppColors.glassFill(context),
-                borderRadius: BorderRadius.circular(AppSpacing.radiusSheet),
+                borderRadius: BorderRadius.circular(20),
                 border: Border.all(
                   color: AppColors.glassBorder(context),
-                  width: 0.7,
+                  width: 0.6,
                 ),
                 boxShadow: [
                   BoxShadow(
                     color: CupertinoColors.black.withValues(
-                      alpha: AppColors.isDark(context) ? 0.34 : 0.08,
+                      alpha: AppColors.isDark(context) ? 0.30 : 0.07,
                     ),
-                    blurRadius: 24,
-                    offset: const Offset(0, 8),
+                    blurRadius: 20,
+                    offset: const Offset(0, 6),
                   ),
                 ],
               ),
@@ -270,8 +281,8 @@ class _NewChatWelcomeView extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
-                    width: 48,
-                    height: 48,
+                    width: 36,
+                    height: 36,
                     decoration: BoxDecoration(
                       color: AppColors.primary(context),
                       shape: BoxShape.circle,
@@ -280,42 +291,33 @@ class _NewChatWelcomeView extends StatelessWidget {
                       child: Icon(
                         CupertinoIcons.book_fill,
                         color: CupertinoColors.white,
-                        size: 24,
+                        size: 18,
                       ),
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.s12),
+                  const SizedBox(height: AppSpacing.s8),
                   Text(
                     'Ku soo dhowaw, $studentName',
-                    style: AppTypography.title2(context),
+                    style: AppTypography.headline(context),
                     textAlign: TextAlign.center,
                   ),
-                  const SizedBox(height: AppSpacing.s4),
+                  const SizedBox(height: 2),
                   Text(
                     '$curriculumLabel · Fasal $grade',
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: 12,
                       fontWeight: FontWeight.w600,
                       color: AppColors.primary(context),
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.s16),
-                  Text(
-                    'Waxaan kaa caawin karaa:',
-                    style: AppTypography.subhead(context),
-                  ),
                   const SizedBox(height: AppSpacing.s12),
-                  for (final prompt in _quickPrompts) ...[
+                  for (final prompt in _quickPrompts)
                     CupertinoButton(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.s12,
-                        vertical: 10,
+                        horizontal: AppSpacing.s4,
+                        vertical: 6,
                       ),
-                      color: AppColors.cardBackground(context)
-                          .withValues(alpha: 0.7),
-                      borderRadius:
-                          BorderRadius.circular(AppSpacing.radiusMedium),
-                      minimumSize: const Size(double.infinity, 40),
+                      minimumSize: const Size(double.infinity, 30),
                       onPressed: () {
                         HapticFeedback.selectionClick();
                         onPromptTap(prompt);
@@ -324,7 +326,7 @@ class _NewChatWelcomeView extends StatelessWidget {
                         children: [
                           Icon(
                             CupertinoIcons.checkmark_alt,
-                            size: 16,
+                            size: 14,
                             color: AppColors.primary(context),
                           ),
                           const SizedBox(width: AppSpacing.s8),
@@ -332,7 +334,7 @@ class _NewChatWelcomeView extends StatelessWidget {
                             child: Text(
                               prompt,
                               style: TextStyle(
-                                fontSize: 13.5,
+                                fontSize: 13,
                                 fontWeight: FontWeight.w500,
                                 color: AppColors.label(context),
                               ),
@@ -341,8 +343,6 @@ class _NewChatWelcomeView extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.s8),
-                  ],
                 ],
               ),
             ),
