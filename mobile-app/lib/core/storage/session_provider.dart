@@ -1,6 +1,23 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+class ChatThreadSummary {
+  final String id;
+  final String title;
+
+  const ChatThreadSummary({
+    required this.id,
+    required this.title,
+  });
+
+  ChatThreadSummary copyWith({String? title}) {
+    return ChatThreadSummary(
+      id: id,
+      title: title ?? this.title,
+    );
+  }
+}
+
 class StudentState {
   final String? phone;
   final String? name;
@@ -13,6 +30,8 @@ class StudentState {
   final Brightness? brightnessOverride; // null = follow system
   final int dailyQueriesUsed;
   final int dailyQueriesLimit;
+  final List<ChatThreadSummary> threads;
+  final String activeThreadId;
 
   const StudentState({
     this.phone,
@@ -26,6 +45,15 @@ class StudentState {
     this.brightnessOverride,
     this.dailyQueriesUsed = 17,
     this.dailyQueriesLimit = 25,
+    this.threads = const [
+      ChatThreadSummary(id: 't1', title: 'Sidee wadnuhu dhiigga u wareejiyaa?'),
+      ChatThreadSummary(id: 't2', title: 'Formula-yada Newton ee Dhaqdhaqaaqa'),
+      ChatThreadSummary(id: 't3', title: 'Imtixaanka Qaranka 2023 Biology G12'),
+      ChatThreadSummary(id: 't4', title: 'Jawaabaha Buugga Kiimikada Bogga 88'),
+      ChatThreadSummary(
+          id: 't5', title: 'Xeerarka Tarbiyada & Aadaabta Islaamka'),
+    ],
+    this.activeThreadId = 't1',
   });
 
   double get usagePercent => dailyQueriesLimit <= 0
@@ -45,6 +73,8 @@ class StudentState {
     bool clearBrightnessOverride = false,
     int? dailyQueriesUsed,
     int? dailyQueriesLimit,
+    List<ChatThreadSummary>? threads,
+    String? activeThreadId,
   }) {
     return StudentState(
       phone: phone ?? this.phone,
@@ -60,6 +90,8 @@ class StudentState {
           : (brightnessOverride ?? this.brightnessOverride),
       dailyQueriesUsed: dailyQueriesUsed ?? this.dailyQueriesUsed,
       dailyQueriesLimit: dailyQueriesLimit ?? this.dailyQueriesLimit,
+      threads: threads ?? this.threads,
+      activeThreadId: activeThreadId ?? this.activeThreadId,
     );
   }
 }
@@ -93,6 +125,27 @@ class StudentNotifier extends StateNotifier<StudentState> {
     if (state.dailyQueriesUsed < state.dailyQueriesLimit) {
       state = state.copyWith(dailyQueriesUsed: state.dailyQueriesUsed + 1);
     }
+  }
+
+  void selectThread(String id) {
+    state = state.copyWith(activeThreadId: id);
+  }
+
+  void renameThread(String id, String newTitle) {
+    final trimmed = newTitle.trim();
+    if (trimmed.isEmpty) return;
+    final updated = state.threads
+        .map((t) => t.id == id ? t.copyWith(title: trimmed) : t)
+        .toList();
+    state = state.copyWith(threads: updated);
+  }
+
+  void deleteThread(String id) {
+    final updated = state.threads.where((t) => t.id != id).toList();
+    final nextActive = state.activeThreadId == id
+        ? (updated.isNotEmpty ? updated.first.id : '')
+        : state.activeThreadId;
+    state = state.copyWith(threads: updated, activeThreadId: nextActive);
   }
 
   void logout() {

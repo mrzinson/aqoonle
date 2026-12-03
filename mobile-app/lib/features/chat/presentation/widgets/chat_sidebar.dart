@@ -9,9 +9,10 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/storage/session_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
-import '../../../../shared/widgets/ios_buttons.dart';
+import '../../../../core/theme/app_typography.dart';
+import '../../../../shared/widgets/ios_glass_pill.dart';
 
-class ChatSidebar extends ConsumerWidget {
+class ChatSidebar extends ConsumerStatefulWidget {
   final VoidCallback onNewChat;
   final VoidCallback onClose;
   final double width;
@@ -23,35 +24,205 @@ class ChatSidebar extends ConsumerWidget {
     required this.width,
   });
 
-  static const List<Map<String, String>> _recentThreads = [
-    {"title": "Sidee wadnuhu dhiigga u wareejiyaa?", "subject": "Bayooloji"},
-    {"title": "Formula-yada Newton ee Dhaqdhaqaaqa", "subject": "Fiisigis"},
-    {"title": "Imtixaanka Qaranka 2023 Biology G12", "subject": "Imtixaan"},
-    {"title": "Jawaabaha Buugga Kiimikada Bogga 88", "subject": "Kiimiko"},
-    {"title": "Xeerarka Tarbiyada & Aadaabta Islaamka", "subject": "Tarbiyo"},
-  ];
+  @override
+  ConsumerState<ChatSidebar> createState() => _ChatSidebarState();
+}
+
+class _ChatSidebarState extends ConsumerState<ChatSidebar> {
+  final TextEditingController _searchController = TextEditingController();
+  bool _showSearch = false;
+  String _searchQuery = '';
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _toggleSearch() {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _showSearch = !_showSearch;
+      if (!_showSearch) {
+        _searchController.clear();
+        _searchQuery = '';
+      }
+    });
+  }
+
+  Future<void> _showThreadOverflowMenu({
+    required BuildContext itemContext,
+    required ChatThreadSummary thread,
+  }) async {
+    HapticFeedback.mediumImpact();
+    final box = itemContext.findRenderObject() as RenderBox?;
+    final offset = box?.localToGlobal(Offset.zero) ?? const Offset(24, 240);
+    final size = box?.size ?? const Size(240, 40);
+    final screenHeight = MediaQuery.of(context).size.height;
+    final top = (offset.dy + size.height + 4).clamp(80.0, screenHeight - 140);
+
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Xir liiska',
+      barrierColor: CupertinoColors.black.withValues(alpha: 0.22),
+      transitionDuration: const Duration(milliseconds: 210),
+      pageBuilder: (dialogCtx, animation, _) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        );
+
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                onTap: () => Navigator.of(dialogCtx).pop(),
+                behavior: HitTestBehavior.translucent,
+              ),
+            ),
+            Positioned(
+              top: top,
+              left: AppSpacing.s16,
+              child: FadeTransition(
+                opacity: curved,
+                child: ScaleTransition(
+                  scale: Tween<double>(begin: 0.88, end: 1.0).animate(curved),
+                  alignment: Alignment.topLeft,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                      child: Container(
+                        width: 216,
+                        decoration: BoxDecoration(
+                          color: const Color(0xD918181D),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color:
+                                CupertinoColors.white.withValues(alpha: 0.16),
+                            width: 0.7,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color:
+                                  CupertinoColors.black.withValues(alpha: 0.45),
+                              blurRadius: 24,
+                              offset: const Offset(0, 10),
+                            ),
+                          ],
+                        ),
+                        child: DefaultTextStyle(
+                          style: AppTypography.body(context).copyWith(
+                            decoration: TextDecoration.none,
+                            color: CupertinoColors.white,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _ThreadActionRow(
+                                icon: CupertinoIcons.pencil,
+                                label: 'Magaca Beddel (Rename)',
+                                color: CupertinoColors.white,
+                                onTap: () {
+                                  Navigator.of(dialogCtx).pop();
+                                  _showRenameDialog(thread);
+                                },
+                              ),
+                              Container(
+                                height: 0.5,
+                                color: CupertinoColors.white
+                                    .withValues(alpha: 0.12),
+                              ),
+                              _ThreadActionRow(
+                                icon: CupertinoIcons.trash,
+                                label: 'Tirtir (Delete)',
+                                color: AppColors.destructive,
+                                onTap: () {
+                                  Navigator.of(dialogCtx).pop();
+                                  ref
+                                      .read(studentProvider.notifier)
+                                      .deleteThread(thread.id);
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _showRenameDialog(ChatThreadSummary thread) async {
+    final controller = TextEditingController(text: thread.title);
+    await showCupertinoDialog<void>(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: const Text('Magaca Wadahadalka Beddel'),
+        content: Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.s12),
+          child: CupertinoTextField(
+            controller: controller,
+            autofocus: true,
+            placeholder: 'Qor magaca cusub...',
+          ),
+        ),
+        actions: [
+          CupertinoDialogAction(
+            child: const Text('Jooji'),
+            onPressed: () => Navigator.of(ctx).pop(),
+          ),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            child: const Text('Kaydi'),
+            onPressed: () {
+              ref
+                  .read(studentProvider.notifier)
+                  .renameThread(thread.id, controller.text);
+              Navigator.of(ctx).pop();
+            },
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final student = ref.watch(studentProvider);
     final accent = AppColors.primary(context);
 
-    // Deep, glossy obsidian dark surface regardless of light/dark mode for striking contrast
-    const surfaceTop = Color(0xFF07070A);
-    const surfaceBottom = Color(0xFF101016);
+    final filteredThreads = _searchQuery.trim().isEmpty
+        ? student.threads
+        : student.threads
+            .where(
+              (t) => t.title
+                  .toLowerCase()
+                  .contains(_searchQuery.trim().toLowerCase()),
+            )
+            .toList();
 
     return ClipRRect(
       borderRadius: const BorderRadius.horizontal(right: Radius.circular(28)),
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
         child: Container(
-          width: width,
+          width: widget.width,
           height: double.infinity,
           decoration: BoxDecoration(
             gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [surfaceTop, surfaceBottom],
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFF09090C), Color(0xFF121217)],
             ),
             border: Border(
               right: BorderSide(
@@ -61,346 +232,315 @@ class ChatSidebar extends ConsumerWidget {
             ),
             boxShadow: [
               BoxShadow(
-                color: CupertinoColors.black.withValues(alpha: 0.65),
-                blurRadius: 32,
-                offset: const Offset(8, 0),
+                color: CupertinoColors.black.withValues(alpha: 0.60),
+                blurRadius: 28,
+                offset: const Offset(6, 0),
               ),
             ],
           ),
-          child: Stack(
-            children: [
-              // Subtle glossy ambient accent glow at the top-left
-              Positioned(
-                top: -60,
-                left: -50,
-                child: IgnorePointer(
-                  child: Container(
-                    width: 210,
-                    height: 210,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        colors: [
-                          accent.withValues(alpha: 0.22),
-                          accent.withValues(alpha: 0.0),
-                        ],
-                      ),
-                    ),
+          child: SafeArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // 1. Header with non-glowing translucent-ring avatar + rounded glass close button
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.s16,
+                    AppSpacing.s16,
+                    AppSpacing.s12,
+                    AppSpacing.s12,
                   ),
-                ),
-              ),
-
-              SafeArea(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Student Header
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.s16,
-                        AppSpacing.s16,
-                        AppSpacing.s12,
-                        AppSpacing.s12,
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 46,
-                            height: 46,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [
-                                  accent,
-                                  accent.withValues(alpha: 0.7),
-                                ],
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: accent.withValues(alpha: 0.45),
-                                  blurRadius: 14,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
-                            ),
-                            child: Center(
-                              child: Text(
-                                (student.name?.isNotEmpty ?? false)
-                                    ? student.name![0].toUpperCase()
-                                    : 'A',
-                                style: const TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w800,
-                                  color: CupertinoColors.white,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.s12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  student.name ?? "Arday",
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.w700,
-                                    color: CupertinoColors.white,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: CupertinoColors.white
-                                        .withValues(alpha: 0.09),
-                                    borderRadius: BorderRadius.circular(
-                                        AppSpacing.radiusPill),
-                                    border: Border.all(
-                                      color: CupertinoColors.white
-                                          .withValues(alpha: 0.14),
-                                      width: 0.5,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    "${student.curriculum == 'somaliland' ? 'Somaliland' : 'Somalia'} · Fasal ${student.grade}",
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                      color: accent,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          CupertinoButton(
-                            padding: EdgeInsets.zero,
-                            minimumSize: const Size(38, 38),
-                            onPressed: () {
-                              HapticFeedback.selectionClick();
-                              onClose();
-                            },
-                            child: Container(
-                              width: 32,
-                              height: 32,
-                              decoration: BoxDecoration(
-                                color: CupertinoColors.white
-                                    .withValues(alpha: 0.08),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: CupertinoColors.white
-                                      .withValues(alpha: 0.12),
-                                  width: 0.5,
-                                ),
-                              ),
-                              child: Icon(
-                                CupertinoIcons.xmark,
-                                color: CupertinoColors.white
-                                    .withValues(alpha: 0.75),
-                                size: 15,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    // Primary New Chat Pill Button
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.s16),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: IosPrimaryButton(
-                          label: "Wadahadal Cusub",
-                          icon: CupertinoIcons.plus,
-                          onPressed: () {
-                            onClose();
-                            onNewChat();
-                          },
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.s20),
-
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.s16),
-                      child: Text(
-                        "WADAHADALLADII HORE",
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: CupertinoColors.white.withValues(alpha: 0.45),
-                          letterSpacing: 0.9,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.s8),
-
-                    // Recent Chat Threads
-                    Expanded(
-                      child: ListView.builder(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.s12),
-                        itemCount: _recentThreads.length,
-                        itemBuilder: (context, index) {
-                          final item = _recentThreads[index];
-                          final isCurrent = index == 0;
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 4),
-                            child: CupertinoButton(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppSpacing.s12,
-                                vertical: 10,
-                              ),
-                              color: isCurrent
-                                  ? CupertinoColors.white
-                                      .withValues(alpha: 0.08)
-                                  : null,
-                              borderRadius: BorderRadius.circular(14),
-                              onPressed: () {
-                                HapticFeedback.selectionClick();
-                                onClose();
-                              },
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 30,
-                                    height: 30,
-                                    decoration: BoxDecoration(
-                                      color: isCurrent
-                                          ? accent.withValues(alpha: 0.18)
-                                          : CupertinoColors.white
-                                              .withValues(alpha: 0.06),
-                                      borderRadius: BorderRadius.circular(9),
-                                    ),
-                                    child: Icon(
-                                      CupertinoIcons.chat_bubble_2_fill,
-                                      size: 14,
-                                      color: isCurrent
-                                          ? accent
-                                          : CupertinoColors.white
-                                              .withValues(alpha: 0.55),
-                                    ),
-                                  ),
-                                  const SizedBox(width: AppSpacing.s12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          item["title"]!,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 14,
-                                            fontWeight: isCurrent
-                                                ? FontWeight.w600
-                                                : FontWeight.w400,
-                                            color: isCurrent
-                                                ? CupertinoColors.white
-                                                : CupertinoColors.white
-                                                    .withValues(alpha: 0.82),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          item["subject"]!,
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            color: CupertinoColors.white
-                                                .withValues(alpha: 0.42),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-
-                    // Glossy Navigation Cards Footer
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.s12,
-                        AppSpacing.s8,
-                        AppSpacing.s12,
-                        AppSpacing.s12,
-                      ),
-                      child: Container(
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 46,
+                        height: 46,
+                        padding: const EdgeInsets.all(3),
                         decoration: BoxDecoration(
-                          color: CupertinoColors.white.withValues(alpha: 0.05),
-                          borderRadius: BorderRadius.circular(18),
+                          shape: BoxShape.circle,
+                          color: CupertinoColors.white.withValues(alpha: 0.08),
                           border: Border.all(
                             color:
-                                CupertinoColors.white.withValues(alpha: 0.10),
-                            width: 0.6,
+                                CupertinoColors.white.withValues(alpha: 0.18),
+                            width: 0.8,
                           ),
                         ),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: accent,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Center(
+                            child: Text(
+                              (student.name?.isNotEmpty ?? false)
+                                  ? student.name![0].toUpperCase()
+                                  : 'A',
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                                color: CupertinoColors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.s12),
+                      Expanded(
                         child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _SidebarNavLink(
-                              icon: CupertinoIcons.book_fill,
-                              label: "Maktabadda Buugaagta",
-                              accent: accent,
-                              onTap: () {
-                                onClose();
-                                context.push(AppRoutes.library);
-                              },
+                            Text(
+                              student.name ?? "Arday",
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w700,
+                                color: CupertinoColors.white,
+                              ),
                             ),
-                            Container(
-                              height: 0.5,
-                              margin: const EdgeInsets.only(left: 46),
-                              color:
-                                  CupertinoColors.white.withValues(alpha: 0.08),
-                            ),
-                            _SidebarNavLink(
-                              icon: CupertinoIcons.doc_text_fill,
-                              label: "Imtixaanaadkii Hore",
-                              accent: accent,
-                              onTap: () {
-                                onClose();
-                                context.push(AppRoutes.exams);
-                              },
-                            ),
-                            Container(
-                              height: 0.5,
-                              margin: const EdgeInsets.only(left: 46),
-                              color:
-                                  CupertinoColors.white.withValues(alpha: 0.08),
-                            ),
-                            _SidebarNavLink(
-                              icon: CupertinoIcons.settings_solid,
-                              label: "Habaynta & Profile-ka",
-                              accent: accent,
-                              onTap: () {
-                                onClose();
-                                context.push(AppRoutes.profile);
-                              },
+                            const SizedBox(height: 3),
+                            Text(
+                              "${student.curriculum == 'somaliland' ? 'Somaliland' : 'Somalia'} · Fasal ${student.grade}",
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: CupertinoColors.white
+                                    .withValues(alpha: 0.6),
+                              ),
                             ),
                           ],
                         ),
                       ),
-                    ),
-                  ],
+                      IosGlassCircleButton(
+                        icon: CupertinoIcons.xmark,
+                        size: 40,
+                        iconColor: CupertinoColors.white,
+                        semanticLabel: 'Xir liiska',
+                        onPressed: widget.onClose,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+
+                // 2. Slim Action Rows (New Chat highlighted, Search, Explore)
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: AppSpacing.s12),
+                  child: Column(
+                    children: [
+                      _SidebarActionRow(
+                        icon: CupertinoIcons.square_pencil,
+                        label: 'Wadahadal Cusub',
+                        isHighlighted: true,
+                        accent: accent,
+                        onTap: () {
+                          widget.onClose();
+                          widget.onNewChat();
+                        },
+                      ),
+                      const SizedBox(height: 4),
+                      _SidebarActionRow(
+                        icon: CupertinoIcons.search,
+                        label: 'Raadi Wadahadal',
+                        isHighlighted: _showSearch,
+                        accent: accent,
+                        onTap: _toggleSearch,
+                      ),
+                      const SizedBox(height: 4),
+                      _SidebarActionRow(
+                        icon: CupertinoIcons.compass,
+                        label: 'Sahami (Explore)',
+                        isHighlighted: false,
+                        accent: accent,
+                        onTap: () {
+                          widget.onClose();
+                          context.push(AppRoutes.library);
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Expandable Live Search Field
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOut,
+                  child: _showSearch
+                      ? Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.s12,
+                            AppSpacing.s8,
+                            AppSpacing.s12,
+                            AppSpacing.s4,
+                          ),
+                          child: CupertinoSearchTextField(
+                            controller: _searchController,
+                            autofocus: true,
+                            placeholder: 'Ka raadi wadahadallada...',
+                            style: const TextStyle(
+                                color: CupertinoColors.white, fontSize: 14),
+                            placeholderStyle: TextStyle(
+                              color:
+                                  CupertinoColors.white.withValues(alpha: 0.45),
+                              fontSize: 14,
+                            ),
+                            backgroundColor:
+                                CupertinoColors.white.withValues(alpha: 0.08),
+                            borderRadius:
+                                BorderRadius.circular(AppSpacing.radiusPill),
+                            onChanged: (val) =>
+                                setState(() => _searchQuery = val),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+
+                const SizedBox(height: AppSpacing.s16),
+
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
+                  child: Text(
+                    'WADAHADALLADII HORE',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: CupertinoColors.white.withValues(alpha: 0.42),
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.s8),
+
+                // 3. Plain-text Chat History List with active indicator & long-press menu
+                Expanded(
+                  child: filteredThreads.isEmpty
+                      ? Center(
+                          child: Text(
+                            _searchQuery.isEmpty
+                                ? 'Wadahadal ma jiro'
+                                : 'Waxba lagama helin "$_searchQuery"',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color:
+                                  CupertinoColors.white.withValues(alpha: 0.45),
+                            ),
+                          ),
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.s12),
+                          itemCount: filteredThreads.length,
+                          itemBuilder: (context, index) {
+                            final thread = filteredThreads[index];
+                            final isActive =
+                                thread.id == student.activeThreadId;
+                            return Builder(
+                              builder: (itemContext) => GestureDetector(
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  ref
+                                      .read(studentProvider.notifier)
+                                      .selectThread(thread.id);
+                                  widget.onClose();
+                                },
+                                onLongPress: () => _showThreadOverflowMenu(
+                                  itemContext: itemContext,
+                                  thread: thread,
+                                ),
+                                child: Container(
+                                  margin: const EdgeInsets.only(bottom: 2),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.s12,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isActive
+                                        ? CupertinoColors.white
+                                            .withValues(alpha: 0.09)
+                                        : CupertinoColors.transparent,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      if (isActive) ...[
+                                        Container(
+                                          width: 3,
+                                          height: 15,
+                                          margin: const EdgeInsets.only(
+                                              right: AppSpacing.s8),
+                                          decoration: BoxDecoration(
+                                            color: accent,
+                                            borderRadius:
+                                                BorderRadius.circular(2),
+                                          ),
+                                        ),
+                                      ],
+                                      Expanded(
+                                        child: Text(
+                                          thread.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 14.5,
+                                            fontWeight: isActive
+                                                ? FontWeight.w600
+                                                : FontWeight.w400,
+                                            color: isActive
+                                                ? CupertinoColors.white
+                                                : CupertinoColors.white
+                                                    .withValues(alpha: 0.72),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                ),
+
+                Container(
+                  height: 0.5,
+                  color: CupertinoColors.white.withValues(alpha: 0.10),
+                ),
+
+                // Compact Footer Links
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.s12,
+                    vertical: AppSpacing.s8,
+                  ),
+                  child: Column(
+                    children: [
+                      _SidebarActionRow(
+                        icon: CupertinoIcons.doc_text,
+                        label: 'Imtixaanaadkii Hore',
+                        isHighlighted: false,
+                        accent: accent,
+                        onTap: () {
+                          widget.onClose();
+                          context.push(AppRoutes.exams);
+                        },
+                      ),
+                      _SidebarActionRow(
+                        icon: CupertinoIcons.settings,
+                        label: 'Habaynta & Profile-ka',
+                        isHighlighted: false,
+                        accent: accent,
+                        onTap: () {
+                          widget.onClose();
+                          context.push(AppRoutes.profile);
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -408,15 +548,17 @@ class ChatSidebar extends ConsumerWidget {
   }
 }
 
-class _SidebarNavLink extends StatelessWidget {
+class _SidebarActionRow extends StatelessWidget {
   final IconData icon;
   final String label;
+  final bool isHighlighted;
   final Color accent;
   final VoidCallback onTap;
 
-  const _SidebarNavLink({
+  const _SidebarActionRow({
     required this.icon,
     required this.label,
+    required this.isHighlighted,
     required this.accent,
     required this.onTap,
   });
@@ -424,40 +566,84 @@ class _SidebarNavLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CupertinoButton(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.s12,
-        vertical: 11,
-      ),
+      padding:
+          const EdgeInsets.symmetric(horizontal: AppSpacing.s12, vertical: 10),
+      minimumSize: const Size(double.infinity, 42),
+      color:
+          isHighlighted ? CupertinoColors.white.withValues(alpha: 0.10) : null,
+      borderRadius: BorderRadius.circular(12),
       onPressed: () {
         HapticFeedback.selectionClick();
         onTap();
       },
       child: Row(
         children: [
-          Container(
-            width: 28,
-            height: 28,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(icon, size: 15, color: accent),
+          Icon(
+            icon,
+            size: 18,
+            color: isHighlighted
+                ? accent
+                : CupertinoColors.white.withValues(alpha: 0.78),
           ),
           const SizedBox(width: AppSpacing.s12),
           Expanded(
             child: Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 14.5,
-                fontWeight: FontWeight.w500,
-                color: CupertinoColors.white.withValues(alpha: 0.92),
+                fontWeight: isHighlighted ? FontWeight.w600 : FontWeight.w500,
+                color: isHighlighted
+                    ? CupertinoColors.white
+                    : CupertinoColors.white.withValues(alpha: 0.85),
               ),
             ),
           ),
-          Icon(
-            CupertinoIcons.chevron_forward,
-            size: 14,
-            color: CupertinoColors.white.withValues(alpha: 0.35),
+        ],
+      ),
+    );
+  }
+}
+
+class _ThreadActionRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _ThreadActionRow({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return CupertinoButton(
+      padding:
+          const EdgeInsets.symmetric(horizontal: AppSpacing.s16, vertical: 11),
+      minimumSize: const Size(double.infinity, 42),
+      onPressed: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: Row(
+        children: [
+          Icon(icon, size: 17, color: color),
+          const SizedBox(width: AppSpacing.s12),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: color,
+              ),
+            ),
           ),
         ],
       ),
