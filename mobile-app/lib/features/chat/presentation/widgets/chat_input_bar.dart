@@ -97,8 +97,8 @@ class _ChatInputBarState extends State<ChatInputBar> {
                         widget.onOpenFilters!();
                       },
                       child: Icon(
-                        CupertinoIcons.book,
-                        size: 20,
+                        CupertinoIcons.slider_horizontal_3,
+                        size: 19,
                         color: AppColors.secondaryLabel(context),
                       ),
                     ),

@@ -346,7 +346,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                   child: Column(
                     children: [
                       _SidebarActionRow(
-                        icon: CupertinoIcons.square_pencil,
+                        icon: CupertinoIcons.plus_bubble,
                         label: 'Wadahadal Cusub',
                         isHighlighted: true,
                         accent: accent,
@@ -507,7 +507,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
 
                 // Original Bottom Navigation Links
                 _SidebarFooterLink(
-                  icon: CupertinoIcons.book,
+                  icon: CupertinoIcons.book_fill,
                   label: 'Maktabadda Buugaagta',
                   onTap: () {
                     widget.onClose();
@@ -515,7 +515,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                   },
                 ),
                 _SidebarFooterLink(
-                  icon: CupertinoIcons.doc_text,
+                  icon: CupertinoIcons.doc_text_fill,
                   label: 'Imtixaanaadkii Hore',
                   onTap: () {
                     widget.onClose();
@@ -523,7 +523,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                   },
                 ),
                 _SidebarFooterLink(
-                  icon: CupertinoIcons.settings,
+                  icon: CupertinoIcons.gear_alt_fill,
                   label: 'Habaynta & Profile-ka',
                   onTap: () {
                     widget.onClose();

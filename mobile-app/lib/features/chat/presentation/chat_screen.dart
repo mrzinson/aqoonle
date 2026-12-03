@@ -209,7 +209,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 trailing: IosGlassActionPill(
                   actions: [
                     IosPillAction(
-                      icon: CupertinoIcons.square_pencil,
+                      icon: CupertinoIcons.plus_bubble,
                       color: AppColors.primary(context),
                       semanticLabel: 'Wadahadal cusub',
                       onPressed: _handleNewChat,

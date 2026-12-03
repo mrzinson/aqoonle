@@ -1,11 +1,16 @@
+import 'dart:ui';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/theme/app_typography.dart';
+import '../../../../shared/widgets/ios_buttons.dart';
+import '../../../../shared/widgets/ios_glass_pill.dart';
 import '../../domain/chat_message.dart';
 
-class ChatMessageItem extends StatelessWidget {
+class ChatMessageItem extends StatefulWidget {
   final ChatMessageModel message;
   final Function(BookSource source)? onSourceTap;
   final VoidCallback? onRegenerate;
@@ -17,6 +22,47 @@ class ChatMessageItem extends StatelessWidget {
     this.onRegenerate,
   });
 
+  @override
+  State<ChatMessageItem> createState() => _ChatMessageItemState();
+}
+
+class _ChatMessageItemState extends State<ChatMessageItem> {
+  bool _copied = false;
+  String? _reaction; // 'like', 'dislike', or null
+
+  void _handleCopy() {
+    HapticFeedback.lightImpact();
+    Clipboard.setData(ClipboardData(text: widget.message.content));
+    setState(() => _copied = true);
+    Future.delayed(const Duration(milliseconds: 1600), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  void _handleLike() {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _reaction = _reaction == 'like' ? null : 'like';
+    });
+  }
+
+  Future<void> _handleDislike() async {
+    HapticFeedback.selectionClick();
+    if (_reaction == 'dislike') {
+      setState(() => _reaction = null);
+      return;
+    }
+
+    final submitted = await showCupertinoModalPopup<bool>(
+      context: context,
+      builder: (_) => const _DislikeFeedbackSheet(),
+    );
+
+    if (submitted == true && mounted) {
+      setState(() => _reaction = 'dislike');
+    }
+  }
+
   void _showMessageActions(BuildContext context) {
     HapticFeedback.mediumImpact();
     showCupertinoModalPopup<void>(
@@ -25,16 +71,16 @@ class ChatMessageItem extends StatelessWidget {
         actions: [
           CupertinoActionSheetAction(
             onPressed: () {
-              Clipboard.setData(ClipboardData(text: message.content));
               Navigator.of(ctx).pop();
+              _handleCopy();
             },
             child: const Text('Koobiyeey Qoraalka'),
           ),
-          if (!message.isUser && onRegenerate != null)
+          if (!widget.message.isUser && widget.onRegenerate != null)
             CupertinoActionSheetAction(
               onPressed: () {
                 Navigator.of(ctx).pop();
-                onRegenerate!();
+                widget.onRegenerate!();
               },
               child: const Text('Dib u samee Jawaabta'),
             ),
@@ -52,7 +98,9 @@ class ChatMessageItem extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onLongPress: () => _showMessageActions(context),
-      child: message.isUser ? _buildUserBubble(context) : _buildAiText(context),
+      child: widget.message.isUser
+          ? _buildUserBubble(context)
+          : _buildAiText(context),
     );
   }
 
@@ -85,7 +133,7 @@ class ChatMessageItem extends StatelessWidget {
           ],
         ),
         child: Text(
-          message.content,
+          widget.message.content,
           style: const TextStyle(
             fontSize: 16,
             height: 1.4,
@@ -96,75 +144,24 @@ class ChatMessageItem extends StatelessWidget {
     );
   }
 
-  /// Clean, full-width AI response (no box/bubble) with subtle halo shadow for crisp legibility over wallpaper.
+  /// Plain full-width AI response (no header, no box, no internet notice) + Copy/Like/Dislike actions.
   Widget _buildAiText(BuildContext context) {
     final haloColor = AppColors.chatWallpaper(context);
+    final accent = AppColors.primary(context);
+    final muted = AppColors.secondaryLabel(context);
 
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(
         top: AppSpacing.s4,
-        bottom: AppSpacing.s20,
+        bottom: AppSpacing.s16,
       ),
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
-                  color: AppColors.primary(context),
-                  shape: BoxShape.circle,
-                ),
-                child: const Center(
-                  child: Text(
-                    'A',
-                    style: TextStyle(
-                      color: CupertinoColors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.s8),
-              Text(
-                'Aqoonle AI',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.primary(context),
-                ),
-              ),
-              if (message.isInternetFallback) ...[
-                const SizedBox(width: AppSpacing.s8),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: AppColors.warning.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
-                  ),
-                  child: const Text(
-                    'Internetka',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.warning,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: AppSpacing.s8),
-
-          // Full-width readable text without container box
           Text(
-            message.content,
+            widget.message.content,
             style: TextStyle(
               fontSize: 16.5,
               height: 1.52,
@@ -182,13 +179,12 @@ class ChatMessageItem extends StatelessWidget {
             ),
           ),
 
-          // Tappable source chips
-          if (message.sources.isNotEmpty) ...[
+          if (widget.message.sources.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.s12),
             Wrap(
               spacing: AppSpacing.s8,
               runSpacing: AppSpacing.s8,
-              children: message.sources.map((source) {
+              children: widget.message.sources.map((source) {
                 return CupertinoButton(
                   padding: const EdgeInsets.symmetric(
                     horizontal: AppSpacing.s12,
@@ -199,7 +195,7 @@ class ChatMessageItem extends StatelessWidget {
                   minimumSize: const Size(44, 30),
                   onPressed: () {
                     HapticFeedback.selectionClick();
-                    onSourceTap?.call(source);
+                    widget.onSourceTap?.call(source);
                   },
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -207,7 +203,7 @@ class ChatMessageItem extends StatelessWidget {
                       Icon(
                         CupertinoIcons.book_fill,
                         size: 13,
-                        color: AppColors.primary(context),
+                        color: accent,
                       ),
                       const SizedBox(width: 5),
                       Text(
@@ -215,7 +211,7 @@ class ChatMessageItem extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.primary(context),
+                          color: accent,
                         ),
                       ),
                     ],
@@ -225,18 +221,276 @@ class ChatMessageItem extends StatelessWidget {
             ),
           ],
 
-          if (message.isInternetFallback) ...[
-            const SizedBox(height: AppSpacing.s8),
-            Text(
-              'Xogtan waxaa laga soo xigtay internetka — kuma jirto buugaagtaada rasmiga ah.',
-              style: TextStyle(
-                fontSize: 12,
-                fontStyle: FontStyle.italic,
-                color: AppColors.secondaryLabel(context),
+          const SizedBox(height: AppSpacing.s8),
+
+          // Copy, Like, Dislike action row
+          Row(
+            children: [
+              _ActionIconButton(
+                icon: _copied
+                    ? CupertinoIcons.checkmark_alt
+                    : CupertinoIcons.doc_on_doc,
+                color: _copied ? accent : muted,
+                semanticLabel: 'Koobiyeey',
+                onPressed: _handleCopy,
+              ),
+              const SizedBox(width: AppSpacing.s4),
+              _ActionIconButton(
+                icon: _reaction == 'like'
+                    ? CupertinoIcons.hand_thumbsup_fill
+                    : CupertinoIcons.hand_thumbsup,
+                color: _reaction == 'like' ? accent : muted,
+                semanticLabel: 'Waa fiican tahay',
+                onPressed: _handleLike,
+              ),
+              const SizedBox(width: AppSpacing.s4),
+              _ActionIconButton(
+                icon: _reaction == 'dislike'
+                    ? CupertinoIcons.hand_thumbsdown_fill
+                    : CupertinoIcons.hand_thumbsdown,
+                color: _reaction == 'dislike' ? accent : muted,
+                semanticLabel: 'Ma fiicna',
+                onPressed: _handleDislike,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActionIconButton extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String semanticLabel;
+  final VoidCallback onPressed;
+
+  const _ActionIconButton({
+    required this.icon,
+    required this.color,
+    required this.semanticLabel,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      child: CupertinoButton(
+        padding: const EdgeInsets.all(6),
+        minimumSize: const Size(34, 34),
+        onPressed: onPressed,
+        child: Icon(icon, size: 17, color: color),
+      ),
+    );
+  }
+}
+
+class _DislikeFeedbackSheet extends StatefulWidget {
+  const _DislikeFeedbackSheet();
+
+  @override
+  State<_DislikeFeedbackSheet> createState() => _DislikeFeedbackSheetState();
+}
+
+class _DislikeFeedbackSheetState extends State<_DislikeFeedbackSheet> {
+  final TextEditingController _controller = TextEditingController();
+  String? _selectedReason;
+  double _dragOffset = 0.0;
+
+  static const List<String> _reasons = [
+    'Jawaabtu ma saxna',
+    'Sharraxaaddu ma cadda',
+    'Buugga kuma jirto',
+    'Khalad kale',
+  ];
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _handleDragUpdate(DragUpdateDetails details) {
+    setState(() {
+      _dragOffset = (_dragOffset + details.delta.dy).clamp(0.0, 320.0);
+    });
+  }
+
+  void _handleDragEnd(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    if (_dragOffset > 80 || velocity > 450) {
+      Navigator.of(context).pop(false);
+    } else {
+      setState(() => _dragOffset = 0.0);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppColors.primary(context);
+
+    return GestureDetector(
+      onVerticalDragUpdate: _handleDragUpdate,
+      onVerticalDragEnd: _handleDragEnd,
+      child: AnimatedContainer(
+        duration: _dragOffset == 0.0
+            ? const Duration(milliseconds: 220)
+            : Duration.zero,
+        curve: Curves.easeOutCubic,
+        transform: Matrix4.translationValues(0, _dragOffset, 0),
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(context).viewInsets.bottom,
+          ),
+          child: ClipRRect(
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(AppSpacing.radiusSheet),
+            ),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+              child: Container(
+                padding: const EdgeInsets.only(
+                  top: AppSpacing.s12,
+                  bottom: AppSpacing.s24,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.background(context).withValues(alpha: 0.94),
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(AppSpacing.radiusSheet),
+                  ),
+                  border: Border(
+                    top: BorderSide(
+                      color: AppColors.glassBorder(context),
+                      width: 0.6,
+                    ),
+                  ),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: DefaultTextStyle(
+                    style: AppTypography.body(context).copyWith(
+                      decoration: TextDecoration.none,
+                    ),
+                    child: Padding(
+                      padding: AppSpacing.screenPadding,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Center(
+                            child: Container(
+                              width: 38,
+                              height: 5,
+                              decoration: BoxDecoration(
+                                color: AppColors.separator(context),
+                                borderRadius: BorderRadius.circular(
+                                    AppSpacing.radiusPill),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.s12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Maxaa qaldamay?',
+                                  style: AppTypography.title2(context),
+                                ),
+                              ),
+                              IosGlassCircleButton(
+                                icon: CupertinoIcons.xmark,
+                                size: 36,
+                                semanticLabel: 'Xir',
+                                onPressed: () =>
+                                    Navigator.of(context).pop(false),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.s16),
+                          Wrap(
+                            spacing: AppSpacing.s8,
+                            runSpacing: AppSpacing.s8,
+                            children: _reasons.map((reason) {
+                              final isSelected = _selectedReason == reason;
+                              return CupertinoButton(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                                color: isSelected
+                                    ? accent
+                                    : AppColors.cardBackground(context),
+                                borderRadius: BorderRadius.circular(
+                                  AppSpacing.radiusPill,
+                                ),
+                                minimumSize: const Size(44, 34),
+                                onPressed: () {
+                                  HapticFeedback.selectionClick();
+                                  setState(() => _selectedReason = reason);
+                                },
+                                child: Text(
+                                  reason,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w600
+                                        : FontWeight.normal,
+                                    color: isSelected
+                                        ? CupertinoColors.white
+                                        : AppColors.label(context),
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                          const SizedBox(height: AppSpacing.s16),
+                          Container(
+                            decoration: ShapeDecoration(
+                              color: AppColors.cardBackground(context),
+                              shape: AppSpacing.continuousShape(
+                                AppSpacing.radiusCard,
+                                side: BorderSide(
+                                  color: AppColors.separator(context),
+                                  width: 0.6,
+                                ),
+                              ),
+                            ),
+                            padding: const EdgeInsets.all(AppSpacing.s12),
+                            child: CupertinoTextField(
+                              controller: _controller,
+                              placeholder: 'Faahfaahin dheeraad ah qor...',
+                              placeholderStyle: TextStyle(
+                                color: AppColors.secondaryLabel(context),
+                                fontSize: 15,
+                              ),
+                              style: TextStyle(
+                                color: AppColors.label(context),
+                                fontSize: 15,
+                              ),
+                              maxLines: 3,
+                              minLines: 2,
+                              decoration: null,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.s16),
+                          IosPrimaryButton(
+                            label: 'Dir Feedback',
+                            onPressed: () {
+                              Navigator.of(context).pop(true);
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
-          ],
-        ],
+          ),
+        ),
       ),
     );
   }

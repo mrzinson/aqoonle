@@ -6,7 +6,7 @@ import 'package:aqoonle/main.dart';
 
 void main() {
   testWidgets(
-      'AqoonleApp supports toggle sheet swipe, sidebar profile tap, search, and rename/delete',
+      'AqoonleApp renders clean AI message with Copy, Like, Dislike and feedback sheet',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(375, 812);
     tester.view.devicePixelRatio = 1.0;
@@ -19,34 +19,36 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Open overflow menu and launch clean Toggle Sheet
-    await tester.tap(find.byIcon(CupertinoIcons.ellipsis_vertical));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Habaynta AI-ga & Maaddada'));
-    await tester.pumpAndSettle();
-    expect(find.text('Habaynta'), findsOneWidget);
-    expect(find.text('Buugaagta oo Qura'), findsOneWidget);
-    final switchWidget =
-        tester.widget<CupertinoSwitch>(find.byType(CupertinoSwitch));
-    expect(switchWidget.value, isTrue);
+    expect(find.byIcon(CupertinoIcons.plus_bubble), findsOneWidget);
 
-    // Swipe down to dismiss toggle sheet
-    await tester.drag(find.text('Habaynta'), const Offset(0, 220));
-    await tester.pumpAndSettle();
-    expect(find.text('Buugaagta oo Qura'), findsNothing);
-
-    // Swipe right to open sidebar
-    await tester.drag(find.byType(CupertinoPageScaffold), const Offset(250, 0));
+    // Send a message
+    await tester.enterText(
+      find.byType(CupertinoTextField),
+      'Maxaa lagu yaqaannaa unugga?',
+    );
+    await tester.pump();
+    await tester.tap(find.byIcon(CupertinoIcons.arrow_up));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
 
-    // Original 3 footer links present
-    expect(find.text('Maktabadda Buugaagta'), findsOneWidget);
-    expect(find.text('Imtixaanaadkii Hore'), findsOneWidget);
-    expect(find.text('Habaynta & Profile-ka'), findsOneWidget);
+    // No internet disclaimer or Aqoonle AI bubble header
+    expect(find.textContaining('internetka'), findsNothing);
+    expect(find.text('Internetka'), findsNothing);
 
-    // Tap student name/avatar to open Profile page
-    await tester.tap(find.text('Arday'));
+    // Copy, Like, Dislike action buttons exist
+    expect(find.byIcon(CupertinoIcons.doc_on_doc), findsOneWidget);
+    expect(find.byIcon(CupertinoIcons.hand_thumbsup), findsOneWidget);
+    expect(find.byIcon(CupertinoIcons.hand_thumbsdown), findsOneWidget);
+
+    // Tap Dislike -> opens feedback bottom popup sheet
+    await tester.tap(find.byIcon(CupertinoIcons.hand_thumbsdown));
     await tester.pumpAndSettle();
-    expect(find.text('Beddel Manhajka'), findsOneWidget);
+    expect(find.text('Maxaa qaldamay?'), findsOneWidget);
+    expect(find.text('Dir Feedback'), findsOneWidget);
+
+    await tester.tap(find.text('Dir Feedback'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(CupertinoIcons.hand_thumbsdown_fill), findsOneWidget);
   });
 }
