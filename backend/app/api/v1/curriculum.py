@@ -1,6 +1,7 @@
 from fastapi import APIRouter
+
+from app.core.constants import ALL_GRADES, Curriculum, FederalState
 from app.schemas.curriculum import CurriculumInfo, CurriculumsResponse, StateInfo
-from app.core.constants import Curriculum, FederalState, ALL_GRADES
 
 router = APIRouter(prefix="/curriculum", tags=["Curriculum"])
 

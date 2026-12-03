@@ -1,7 +1,8 @@
 import logging
 import urllib.parse
-from datetime import datetime, timedelta, timezone
-from typing import Optional
+from datetime import UTC, datetime, timedelta
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -32,7 +33,7 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 async def get_current_user(
     request: Request,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ) -> User:
     auth_header = request.headers.get("Authorization")
     if not auth_header or not auth_header.startswith("Bearer "):
@@ -61,7 +62,7 @@ async def get_current_user(
 @router.post("/whatsapp/initiate", response_model=WhatsAppInitiateResponse)
 async def initiate_whatsapp_verification(
     data: WhatsAppInitiateRequest,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """
     Step 1: Student submits phone number.
@@ -70,7 +71,7 @@ async def initiate_whatsapp_verification(
     clean_phone = data.phone.strip().replace(" ", "").replace("-", "")
     code = generate_whatsapp_code()
     session_token = generate_session_token()
-    expires_at = datetime.now(timezone.utc) + timedelta(minutes=10)
+    expires_at = datetime.now(UTC) + timedelta(minutes=10)
 
     # Save pending verification
     verification = WhatsAppVerification(
@@ -98,9 +99,9 @@ async def initiate_whatsapp_verification(
 
 @router.get("/whatsapp/webhook")
 async def verify_webhook_hub(
-    hub_mode: Optional[str] = Query(None, alias="hub.mode"),
-    hub_verify_token: Optional[str] = Query(None, alias="hub.verify_token"),
-    hub_challenge: Optional[str] = Query(None, alias="hub.challenge"),
+    hub_mode: Annotated[str | None, Query(alias="hub.mode")] = None,
+    hub_verify_token: Annotated[str | None, Query(alias="hub.verify_token")] = None,
+    hub_challenge: Annotated[str | None, Query(alias="hub.challenge")] = None,
 ):
     """
     WhatsApp Cloud API verification handshake.
@@ -114,7 +115,7 @@ async def verify_webhook_hub(
 @router.post("/whatsapp/webhook")
 async def receive_whatsapp_message(
     request: Request,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """
     Step 2: Receives incoming WhatsApp messages from WhatsApp Business API or webhook provider.
@@ -122,12 +123,12 @@ async def receive_whatsapp_message(
     """
     try:
         payload = await request.json()
-    except Exception:
+    except (ValueError, TypeError):
         return {"status": "ignored", "reason": "invalid_json"}
 
     # Extract message body and sender phone (flexible for WhatsApp Cloud API & standard bot gateways)
-    message_text: Optional[str] = None
-    sender_phone: Optional[str] = None
+    message_text: str | None = None
+    sender_phone: str | None = None
 
     # Standard WhatsApp Cloud API structure
     if "entry" in payload:
@@ -149,7 +150,7 @@ async def receive_whatsapp_message(
         return {"status": "ignored", "reason": "not_verification_code"}
 
     code = message_text.upper()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     # Find matching pending verification
     stmt = select(WhatsAppVerification).where(
@@ -192,7 +193,7 @@ async def receive_whatsapp_message(
 @router.post("/whatsapp/check", response_model=WhatsAppCheckResponse)
 async def check_whatsapp_verification(
     data: WhatsAppCheckRequest,
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """
     Step 3: Flutter app polls / checks if verification completed.
@@ -230,7 +231,7 @@ async def check_whatsapp_verification(
             )
 
     # Check if expired
-    if datetime.now(timezone.utc) > verification.expires_at:
+    if datetime.now(UTC) > verification.expires_at:
         verification.status = "expired"
         await db.commit()
         return WhatsAppCheckResponse(status="expired", verified=False)
@@ -239,7 +240,7 @@ async def check_whatsapp_verification(
 
 
 @router.get("/me", response_model=UserResponse)
-async def get_my_profile(current_user: User = Depends(get_current_user)):
+async def get_my_profile(current_user: Annotated[User, Depends(get_current_user)]):
     """
     Returns current authenticated student's profile.
     """

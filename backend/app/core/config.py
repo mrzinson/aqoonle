@@ -1,12 +1,15 @@
 from functools import lru_cache
-from typing import Optional
+from pathlib import Path
+
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_ROOT_ENV = Path(__file__).resolve().parents[3] / ".env"
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(_ROOT_ENV, ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -20,50 +23,50 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 30  # 30 days
 
     # Hostinger MySQL Database
-    DB_HOST: Optional[str] = None
+    DB_HOST: str | None = None
     DB_PORT: int = 3306
-    DB_NAME: Optional[str] = None
-    DB_USER: Optional[str] = None
-    DB_PASSWORD: Optional[str] = None
+    DB_NAME: str | None = None
+    DB_USER: str | None = None
+    DB_PASSWORD: str | None = None
     DB_POOL_SIZE: int = 5
     DB_MAX_OVERFLOW: int = 5
     DB_POOL_RECYCLE: int = 300
     DB_POOL_TIMEOUT: int = 20
 
     # Google Gemini API
-    GEMINI_API_KEY: Optional[str] = None
+    GEMINI_API_KEY: str | None = None
     GEMINI_CHAT_MODEL: str = "gemini-2.5-flash"
     GEMINI_EMBED_MODEL: str = "text-embedding-004"
 
     # Qdrant Cloud
-    QDRANT_URL: Optional[str] = None
-    QDRANT_API_KEY: Optional[str] = None
+    QDRANT_URL: str | None = None
+    QDRANT_API_KEY: str | None = None
 
     # Cloudflare R2
-    R2_ACCOUNT_ID: Optional[str] = None
-    R2_ACCESS_KEY_ID: Optional[str] = None
-    R2_SECRET_ACCESS_KEY: Optional[str] = None
-    R2_BUCKET: Optional[str] = None
-    R2_PUBLIC_BASE_URL: Optional[str] = None
+    R2_ACCOUNT_ID: str | None = None
+    R2_ACCESS_KEY_ID: str | None = None
+    R2_SECRET_ACCESS_KEY: str | None = None
+    R2_BUCKET: str | None = None
+    R2_PUBLIC_BASE_URL: str | None = None
 
     # WhatsApp Bot Verification
-    WHATSAPP_BOT_NUMBER: Optional[str] = None
-    WHATSAPP_API_TOKEN: Optional[str] = None
-    WHATSAPP_VERIFY_TOKEN: Optional[str] = "aqoonle_verify_token_webhook"
+    WHATSAPP_BOT_NUMBER: str | None = None
+    WHATSAPP_API_TOKEN: str | None = None
+    WHATSAPP_VERIFY_TOKEN: str | None = "aqoonle_verify_token_webhook"
 
     # Firebase Authentication
-    FIREBASE_PROJECT_ID: Optional[str] = None
-    FIREBASE_SERVICE_ACCOUNT_PATH: Optional[str] = None
+    FIREBASE_PROJECT_ID: str | None = None
+    FIREBASE_SERVICE_ACCOUNT_PATH: str | None = None
 
     # Redis (Optional)
-    REDIS_URL: Optional[str] = None
+    REDIS_URL: str | None = None
 
     @property
     def is_production(self) -> bool:
         return self.APP_ENV.lower() == "production"
 
     @property
-    def database_url_async(self) -> Optional[str]:
+    def database_url_async(self) -> str | None:
         if not all([self.DB_HOST, self.DB_NAME, self.DB_USER]):
             return None
         password = self.DB_PASSWORD or ""
@@ -73,7 +76,7 @@ class Settings(BaseSettings):
         )
 
     @property
-    def database_url_sync(self) -> Optional[str]:
+    def database_url_sync(self) -> str | None:
         if not all([self.DB_HOST, self.DB_NAME, self.DB_USER]):
             return None
         password = self.DB_PASSWORD or ""
@@ -83,6 +86,6 @@ class Settings(BaseSettings):
         )
 
 
-@lru_cache()
+@lru_cache
 def get_settings() -> Settings:
     return Settings()

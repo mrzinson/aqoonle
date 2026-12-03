@@ -1,7 +1,9 @@
-from datetime import datetime, timezone
-from typing import Any, Optional
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, JSON, String, Text
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from app.db.base import Base
 
 
@@ -13,12 +15,12 @@ class ChatThread(Base):
     title: Mapped[str] = mapped_column(String(255), default="Wadahadal Cusub", nullable=False)
     
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 
@@ -33,11 +35,11 @@ class ChatMessage(Base):
     thread_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("chat_threads.id", ondelete="CASCADE"), index=True, nullable=False)
     role: Mapped[str] = mapped_column(String(20), nullable=False)  # "user", "assistant"
     content: Mapped[str] = mapped_column(Text, nullable=False)
-    sources: Mapped[Optional[Any]] = mapped_column(JSON, nullable=True)  # [{"book_id": 1, "title": "Biology G9", "page_number": 45}]
+    sources: Mapped[Any | None] = mapped_column(JSON, nullable=True)  # [{"book_id": 1, "title": "Biology G9", "page_number": 45}]
     is_internet_fallback: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
 
     thread = relationship("ChatThread", back_populates="messages")

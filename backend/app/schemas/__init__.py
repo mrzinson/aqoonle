@@ -1,13 +1,13 @@
 from app.schemas.auth import (
-    WhatsAppInitiateRequest,
-    WhatsAppInitiateResponse,
-    WhatsAppCheckRequest,
-    WhatsAppCheckResponse,
     FirebaseLoginRequest,
     TokenResponse,
+    WhatsAppCheckRequest,
+    WhatsAppCheckResponse,
+    WhatsAppInitiateRequest,
+    WhatsAppInitiateResponse,
 )
-from app.schemas.user import UserBase, UserUpdate, UserResponse
 from app.schemas.curriculum import CurriculumInfo, CurriculumsResponse, StateInfo
+from app.schemas.user import UserBase, UserResponse, UserUpdate
 
 __all__ = [
     "WhatsAppInitiateRequest",

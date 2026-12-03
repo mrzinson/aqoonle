@@ -1,9 +1,11 @@
 import logging
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api.v1.health import router as root_health_router
 from app.api.v1.router import api_router
 from app.core.config import get_settings
 
@@ -45,7 +47,7 @@ app.add_middleware(
 # Global consistent error format
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    logger.error(f"Unhandled error on {request.method} {request.url.path}: {str(exc)}", exc_info=True)
+    logger.error("Unhandled error on %s %s: %s", request.method, request.url.path, exc, exc_info=exc)
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={
@@ -71,5 +73,4 @@ async def root():
 # Include V1 API
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 # Also include /health directly on root for Render health checks
-from app.api.v1.health import router as root_health_router
 app.include_router(root_health_router)

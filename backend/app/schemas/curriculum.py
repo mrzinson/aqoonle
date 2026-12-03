@@ -1,4 +1,4 @@
-from typing import List, Optional
+
 from pydantic import BaseModel
 
 
@@ -14,9 +14,9 @@ class CurriculumInfo(BaseModel):
     name_en: str
     description: str
     has_states: bool
-    states: Optional[List[StateInfo]] = None
-    grades: List[int]
+    states: list[StateInfo] | None = None
+    grades: list[int]
 
 
 class CurriculumsResponse(BaseModel):
-    curriculums: List[CurriculumInfo]
+    curriculums: list[CurriculumInfo]

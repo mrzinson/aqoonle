@@ -1,19 +1,21 @@
 import logging
-from typing import AsyncGenerator, Optional
+from collections.abc import AsyncGenerator
+
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
+
 from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
 
 settings = get_settings()
 
-engine: Optional[AsyncEngine] = None
-async_session_factory: Optional[async_sessionmaker[AsyncSession]] = None
+engine: AsyncEngine | None = None
+async_session_factory: async_sessionmaker[AsyncSession] | None = None
 
 if settings.database_url_async:
     engine = create_async_engine(
