@@ -104,13 +104,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     });
   }
 
-  void _handleSendMessage(String text) {
+  void _handleSendMessage(
+    String text, {
+    List<Uint8List> images = const [],
+  }) {
     final student = ref.read(studentProvider);
     ref.read(studentProvider.notifier).incrementUsage();
     final userMessage = ChatMessageModel(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       role: "user",
       content: text,
+      images: images,
       createdAt: DateTime.now(),
     );
 
@@ -121,13 +125,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
     Future.delayed(const Duration(milliseconds: 550), () {
       if (!mounted) return;
+      final replyContent = images.isNotEmpty
+          ? "Waxaan helay ${images.length == 1 ? 'sawirkaaga' : '${images.length} sawir'}! Marka loo eego manhajkaaga:\n\n1. Hubi qeexidda iyo erey-bixinta aasaasiga ah ee casharka.\n2. Raac tusaalayaasha la xiriira mawduuca ku jira sawirka.\n3. Haddii aad u baahan tahay faahfaahin dheeraad ah qayb gaar ah, i weydii."
+          : "Su'aashaadu waxay si toos ah ugu jirtaa buugga manhajkaaga. Qodobka ugu muhiimsan waa in habka loo maro uu ka kooban yahay saddex heer:\n\n1. Qeexidda aasaasiga ah ee mawduuca.\n2. Tusaalayaasha lagu bixiyey casharka.\n3. Xalka iyo natiijada kama dambaysta ah.";
       setState(() {
         _messages.add(
           ChatMessageModel(
             id: (DateTime.now().millisecondsSinceEpoch + 1).toString(),
             role: "assistant",
-            content:
-                "Su'aashaadu waxay si toos ah ugu jirtaa buugga manhajkaaga. Qodobka ugu muhiimsan waa in habka loo maro uu ka kooban yahay saddex heer:\n\n1. Qeexidda aasaasiga ah ee mawduuca.\n2. Tusaalayaasha lagu bixiyey casharka.\n3. Xalka iyo natiijada kama dambaysta ah.",
+            content: replyContent,
             sources: [
               BookSource(
                 bookTitle:
@@ -239,8 +245,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               right: 0,
               bottom: 0,
               child: ChatInputBar(
-                onSend: _handleSendMessage,
-                onOpenFilters: _openToggleSheet,
+                onSend: (text, images) =>
+                    _handleSendMessage(text, images: images),
               ),
             ),
 

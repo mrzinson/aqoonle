@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -585,12 +587,12 @@ class _AnimatedBookCardState extends State<_AnimatedBookCard> {
             ),
           ),
           clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: Stack(
+            fit: StackFit.expand,
             children: [
-              // Full-bleed Book Cover Artwork (no small icon box)
-              Expanded(
-                child: Container(
+              // Full-card Book Cover Artwork (no overlaid cover text)
+              Positioned.fill(
+                child: DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topLeft,
@@ -598,150 +600,141 @@ class _AnimatedBookCardState extends State<_AnimatedBookCard> {
                       colors: [widget.book.coverTop, widget.book.coverBottom],
                     ),
                   ),
-                  child: Stack(
-                    children: [
-                      // Subtle book spine shadow
-                      Positioned(
-                        left: 0,
-                        top: 0,
-                        bottom: 0,
-                        width: 10,
-                        child: Container(
-                          color: CupertinoColors.black.withValues(alpha: 0.22),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 14, 12, 12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              widget.book.code,
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1.1,
-                                color: CupertinoColors.white
-                                    .withValues(alpha: 0.72),
-                              ),
-                            ),
-                            const Spacer(),
-                            Text(
-                              widget.book.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                                height: 1.15,
-                                color: CupertinoColors.white,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Aqoonle Curriculum',
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w500,
-                                color: CupertinoColors.white
-                                    .withValues(alpha: 0.68),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                ),
+              ),
+
+              // Subtle top-to-bottom cover sheen + spine shadow
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: 10,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: CupertinoColors.black.withValues(alpha: 0.20),
                   ),
                 ),
               ),
 
-              // Bottom Section: Book Name + 2 Small Rounded Pills (Class + Download)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.book.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.headline(context).copyWith(
-                        fontSize: 15,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Flexible(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.background(context),
-                              borderRadius:
-                                  BorderRadius.circular(AppSpacing.radiusPill),
-                            ),
-                            child: Text(
-                              widget.book.classLabel,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.secondaryLabel(context),
-                              ),
-                            ),
+              // Seamless frosted-glass bottom overlay (title + class + download pills)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: ClipRect(
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            CupertinoColors.black.withValues(alpha: 0.16),
+                            CupertinoColors.black.withValues(alpha: 0.34),
+                          ],
+                        ),
+                        border: Border(
+                          top: BorderSide(
+                            color:
+                                CupertinoColors.white.withValues(alpha: 0.14),
+                            width: 0.5,
                           ),
                         ),
-                        const SizedBox(width: 4),
-                        GestureDetector(
-                          onTap: widget.onToggleDownload,
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 180),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 4,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            widget.book.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.headline(context).copyWith(
+                              fontSize: 15,
+                              color: CupertinoColors.white,
                             ),
-                            decoration: BoxDecoration(
-                              color: widget.isDownloaded
-                                  ? accent.withValues(alpha: 0.16)
-                                  : AppColors.background(context),
-                              borderRadius:
-                                  BorderRadius.circular(AppSpacing.radiusPill),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  widget.isDownloaded
-                                      ? CupertinoIcons.checkmark_alt
-                                      : CupertinoIcons.arrow_down_to_line,
-                                  size: 11,
-                                  color: widget.isDownloaded
-                                      ? accent
-                                      : AppColors.label(context),
-                                ),
-                                const SizedBox(width: 3),
-                                Text(
-                                  widget.isDownloaded ? 'Saved' : 'Save',
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: widget.isDownloaded
-                                        ? accent
-                                        : AppColors.label(context),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Flexible(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: CupertinoColors.white
+                                        .withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(
+                                        AppSpacing.radiusPill),
+                                  ),
+                                  child: Text(
+                                    widget.book.classLabel,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: CupertinoColors.white
+                                          .withValues(alpha: 0.92),
+                                    ),
                                   ),
                                 ),
-                              ],
-                            ),
+                              ),
+                              const SizedBox(width: 4),
+                              GestureDetector(
+                                onTap: widget.onToggleDownload,
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 180),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: widget.isDownloaded
+                                        ? accent.withValues(alpha: 0.28)
+                                        : CupertinoColors.white
+                                            .withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(
+                                        AppSpacing.radiusPill),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        widget.isDownloaded
+                                            ? CupertinoIcons.checkmark_alt
+                                            : CupertinoIcons.arrow_down_to_line,
+                                        size: 11,
+                                        color: widget.isDownloaded
+                                            ? accent
+                                            : CupertinoColors.white,
+                                      ),
+                                      const SizedBox(width: 3),
+                                      Text(
+                                        widget.isDownloaded ? 'Saved' : 'Save',
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: widget.isDownloaded
+                                              ? accent
+                                              : CupertinoColors.white,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ],
+                  ),
                 ),
               ),
             ],

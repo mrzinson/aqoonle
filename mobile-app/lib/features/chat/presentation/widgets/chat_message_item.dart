@@ -106,6 +106,10 @@ class _ChatMessageItemState extends State<ChatMessageItem> {
 
   /// Fully rounded pill-like user message bubble without timestamp/checkmarks.
   Widget _buildUserBubble(BuildContext context) {
+    final images = widget.message.images;
+    final hasText = widget.message.content.isNotEmpty;
+    final hasImages = images.isNotEmpty;
+
     return Align(
       alignment: AlignmentDirectional.centerEnd,
       child: Container(
@@ -117,9 +121,11 @@ class _ChatMessageItemState extends State<ChatMessageItem> {
           bottom: AppSpacing.s12,
           left: 56,
         ),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.s16,
-          vertical: 11,
+        padding: EdgeInsets.fromLTRB(
+          hasImages ? 8 : AppSpacing.s16,
+          hasImages ? 8 : 11,
+          hasImages ? 8 : AppSpacing.s16,
+          hasImages && !hasText ? 8 : 11,
         ),
         decoration: BoxDecoration(
           color: AppColors.primary(context),
@@ -132,12 +138,109 @@ class _ChatMessageItemState extends State<ChatMessageItem> {
             ),
           ],
         ),
-        child: Text(
-          widget.message.content,
-          style: const TextStyle(
-            fontSize: 16,
-            height: 1.4,
-            color: CupertinoColors.white,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            if (hasImages) _buildImageGrid(context, images),
+            if (hasImages && hasText) const SizedBox(height: 8),
+            if (hasText)
+              Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: hasImages ? 8 : 0,
+                ),
+                child: Text(
+                  widget.message.content,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    height: 1.4,
+                    color: CupertinoColors.white,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildImageGrid(BuildContext context, List<Uint8List> images) {
+    if (images.length == 1) {
+      return GestureDetector(
+        onTap: () => _openImageLightbox(context, images.first),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 220, maxHeight: 200),
+            child: Image.memory(
+              images.first,
+              fit: BoxFit.cover,
+              width: 220,
+              height: 170,
+            ),
+          ),
+        ),
+      );
+    }
+
+    final tileWidth = images.length <= 4 ? 102.0 : 78.0;
+    final tileHeight = images.length <= 4 ? 102.0 : 78.0;
+
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      alignment: WrapAlignment.end,
+      children: [
+        for (final bytes in images)
+          GestureDetector(
+            onTap: () => _openImageLightbox(context, bytes),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: SizedBox(
+                width: tileWidth,
+                height: tileHeight,
+                child: Image.memory(
+                  bytes,
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  void _openImageLightbox(BuildContext context, Uint8List bytes) {
+    HapticFeedback.selectionClick();
+    showCupertinoModalPopup<void>(
+      context: context,
+      builder: (ctx) => Container(
+        color: CupertinoColors.black.withValues(alpha: 0.94),
+        child: SafeArea(
+          child: Stack(
+            children: [
+              Center(
+                child: InteractiveViewer(
+                  child: Image.memory(bytes, fit: BoxFit.contain),
+                ),
+              ),
+              Positioned(
+                top: 12,
+                right: 16,
+                child: CupertinoButton(
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(40, 40),
+                  color: CupertinoColors.white.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(20),
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Icon(
+                    CupertinoIcons.xmark,
+                    color: CupertinoColors.white,
+                    size: 18,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

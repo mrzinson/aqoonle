@@ -1,8 +1,83 @@
+import 'dart:typed_data';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:aqoonle/features/chat/domain/chat_message.dart';
+import 'package:aqoonle/features/chat/presentation/widgets/chat_message_item.dart';
 import 'package:aqoonle/main.dart';
+
+// Valid 1x1 transparent PNG bytes for testing Image.memory rendering.
+final Uint8List _samplePng = Uint8List.fromList([
+  0x89,
+  0x50,
+  0x4E,
+  0x47,
+  0x0D,
+  0x0A,
+  0x1A,
+  0x0A,
+  0x00,
+  0x00,
+  0x00,
+  0x0D,
+  0x49,
+  0x48,
+  0x44,
+  0x52,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x08,
+  0x06,
+  0x00,
+  0x00,
+  0x00,
+  0x1F,
+  0x15,
+  0xC4,
+  0x89,
+  0x00,
+  0x00,
+  0x00,
+  0x0A,
+  0x49,
+  0x44,
+  0x41,
+  0x54,
+  0x78,
+  0x9C,
+  0x63,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x05,
+  0x00,
+  0x01,
+  0x0D,
+  0x0A,
+  0x2D,
+  0xB4,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x49,
+  0x45,
+  0x4E,
+  0x44,
+  0xAE,
+  0x42,
+  0x60,
+  0x82,
+]);
 
 void main() {
   testWidgets(
@@ -27,6 +102,7 @@ void main() {
 
     expect(find.text('Books'), findsOneWidget);
     expect(find.text('Read'), findsNothing); // Read button removed
+    expect(find.text('Aqoonle Curriculum'), findsNothing); // Cover text removed
     expect(find.byIcon(CupertinoIcons.arrow_down_circle), findsOneWidget);
 
     // Filter by Grade 5 (1-8 primary) -> shows primary subjects like Science
@@ -43,6 +119,14 @@ void main() {
     await tester.tap(find.byIcon(CupertinoIcons.back));
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(CupertinoIcons.back));
+    await tester.pumpAndSettle();
+
+    // Verify Chat '+' button opens Camera + Photos overflow boxes
+    await tester.tap(find.byIcon(CupertinoIcons.plus));
+    await tester.pumpAndSettle();
+    expect(find.text('Camera'), findsOneWidget);
+    expect(find.text('Photos'), findsOneWidget);
+    await tester.tapAt(const Offset(200, 100)); // Dismiss overflow
     await tester.pumpAndSettle();
 
     // 2. Open Past Exams from overflow menu
@@ -62,5 +146,34 @@ void main() {
     await tester.tap(find.byIcon(CupertinoIcons.exclamationmark_bubble));
     await tester.pumpAndSettle();
     expect(find.text('Report Exam Issue'), findsOneWidget);
+  });
+
+  testWidgets('ChatMessageItem renders up to 5 images neatly on 375px phone',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final msg = ChatMessageModel(
+      id: 'm1',
+      role: 'user',
+      content: 'Explain these 5 diagram photos',
+      images: List<Uint8List>.filled(5, _samplePng),
+      createdAt: DateTime(2026, 12, 4),
+    );
+
+    await tester.pumpWidget(
+      CupertinoApp(
+        home: CupertinoPageScaffold(
+          child: Center(
+            child: ChatMessageItem(message: msg),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Explain these 5 diagram photos'), findsOneWidget);
+    expect(find.byType(Image), findsNWidgets(5));
   });
 }
