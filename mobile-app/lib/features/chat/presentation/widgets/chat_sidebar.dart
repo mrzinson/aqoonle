@@ -1,11 +1,13 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../../core/router/app_router.dart';
 import '../../../../core/storage/session_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../shared/widgets/ios_buttons.dart';
 
 class ChatSidebar extends ConsumerWidget {
   final VoidCallback onNewChat;
@@ -31,9 +33,14 @@ class ChatSidebar extends ConsumerWidget {
     final width = MediaQuery.of(context).size.width * 0.82;
 
     return Container(
-      width: width,
+      width: width.clamp(280.0, 340.0),
       height: double.infinity,
-      color: AppColors.cardBackground(context),
+      decoration: BoxDecoration(
+        color: AppColors.cardBackground(context),
+        border: Border(
+          right: BorderSide(color: AppColors.separator(context), width: 0.6),
+        ),
+      ),
       child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -47,12 +54,14 @@ class ChatSidebar extends ConsumerWidget {
                     width: 44,
                     height: 44,
                     decoration: BoxDecoration(
-                      color: AppColors.primary(context).withOpacity(0.15),
+                      color: AppColors.primary(context).withValues(alpha: 0.14),
                       shape: BoxShape.circle,
                     ),
                     child: Center(
                       child: Text(
-                        (student.name?.isNotEmpty ?? false) ? student.name![0].toUpperCase() : 'A',
+                        (student.name?.isNotEmpty ?? false)
+                            ? student.name![0].toUpperCase()
+                            : 'A',
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
@@ -66,13 +75,17 @@ class ChatSidebar extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(student.name ?? "Arday", style: AppTypography.headline(context)),
-                        const SizedBox(height: AppSpacing.s2),
+                        Text(student.name ?? "Arday",
+                            style: AppTypography.headline(context)),
+                        const SizedBox(height: AppSpacing.s4),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 2),
                           decoration: BoxDecoration(
-                            color: AppColors.primary(context).withOpacity(0.12),
-                            borderRadius: BorderRadius.circular(4),
+                            color: AppColors.primary(context)
+                                .withValues(alpha: 0.12),
+                            borderRadius:
+                                BorderRadius.circular(AppSpacing.radiusPill),
                           ),
                           child: Text(
                             "${student.curriculum == 'somaliland' ? 'Somaliland' : 'Somalia'} · Fasal ${student.grade}",
@@ -88,41 +101,35 @@ class ChatSidebar extends ConsumerWidget {
                   ),
                   CupertinoButton(
                     padding: EdgeInsets.zero,
-                    minSize: 32,
-                    child: Icon(CupertinoIcons.clear, color: AppColors.secondaryLabel(context), size: 20),
+                    minimumSize: const Size(36, 36),
                     onPressed: onClose,
+                    child: Icon(
+                      CupertinoIcons.xmark_circle_fill,
+                      color: AppColors.tertiaryLabel(context),
+                      size: 24,
+                    ),
                   ),
                 ],
               ),
             ),
 
-            // Start New Chat Button
+            // Start New Chat Pill Button
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
-              child: CupertinoButton(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.s12, horizontal: AppSpacing.s16),
-                color: AppColors.primary(context),
-                borderRadius: BorderRadius.circular(AppSpacing.radiusMedium),
-                onPressed: () {
-                  onClose();
-                  onNewChat();
-                },
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(CupertinoIcons.plus, color: CupertinoColors.white, size: 18),
-                    SizedBox(width: AppSpacing.s8),
-                    Text(
-                      "Wadahadal Cusub",
-                      style: TextStyle(color: CupertinoColors.white, fontWeight: FontWeight.w600),
-                    ),
-                  ],
+              child: SizedBox(
+                width: double.infinity,
+                child: IosPrimaryButton(
+                  label: "Wadahadal Cusub",
+                  icon: CupertinoIcons.plus,
+                  onPressed: () {
+                    onClose();
+                    onNewChat();
+                  },
                 ),
               ),
             ),
-            const SizedBox(height: AppSpacing.s16),
+            const SizedBox(height: AppSpacing.s20),
 
-            // Chat History Section
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
               child: Text(
@@ -139,39 +146,48 @@ class ChatSidebar extends ConsumerWidget {
 
             Expanded(
               child: ListView.builder(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s8),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s12),
                 itemCount: dummyThreads.length,
                 itemBuilder: (context, index) {
                   final title = dummyThreads[index];
                   final isCurrent = index == 0;
-                  return CupertinoButton(
-                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s12, vertical: AppSpacing.s8),
-                    color: isCurrent ? AppColors.background(context) : null,
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusMedium),
-                    onPressed: () {
-                      onClose();
-                    },
-                    child: Row(
-                      children: [
-                        Icon(
-                          CupertinoIcons.chat_bubble_2,
-                          size: 16,
-                          color: isCurrent ? AppColors.primary(context) : AppColors.secondaryLabel(context),
-                        ),
-                        const SizedBox(width: AppSpacing.s12),
-                        Expanded(
-                          child: Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: isCurrent ? FontWeight.w600 : FontWeight.normal,
-                              color: AppColors.label(context),
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.s4),
+                    child: CupertinoButton(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.s12,
+                        vertical: AppSpacing.s12,
+                      ),
+                      color: isCurrent ? AppColors.background(context) : null,
+                      borderRadius:
+                          BorderRadius.circular(AppSpacing.radiusMedium),
+                      onPressed: onClose,
+                      child: Row(
+                        children: [
+                          Icon(
+                            CupertinoIcons.chat_bubble_2_fill,
+                            size: 16,
+                            color: isCurrent
+                                ? AppColors.primary(context)
+                                : AppColors.secondaryLabel(context),
+                          ),
+                          const SizedBox(width: AppSpacing.s12),
+                          Expanded(
+                            child: Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: isCurrent
+                                    ? FontWeight.w600
+                                    : FontWeight.normal,
+                                color: AppColors.label(context),
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   );
                 },
@@ -180,9 +196,8 @@ class ChatSidebar extends ConsumerWidget {
 
             Container(height: 0.5, color: AppColors.separator(context)),
 
-            // Bottom Navigation Links
             _SidebarNavLink(
-              icon: CupertinoIcons.book,
+              icon: CupertinoIcons.book_fill,
               label: "Maktabadda Buugaagta",
               onTap: () {
                 onClose();
@@ -190,7 +205,7 @@ class ChatSidebar extends ConsumerWidget {
               },
             ),
             _SidebarNavLink(
-              icon: CupertinoIcons.doc_text,
+              icon: CupertinoIcons.doc_text_fill,
               label: "Imtixaanaadkii Hore",
               onTap: () {
                 onClose();
@@ -198,7 +213,7 @@ class ChatSidebar extends ConsumerWidget {
               },
             ),
             _SidebarNavLink(
-              icon: CupertinoIcons.settings,
+              icon: CupertinoIcons.settings_solid,
               label: "Habaynta & Profile-ka",
               onTap: () {
                 onClose();
@@ -227,18 +242,29 @@ class _SidebarNavLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CupertinoButton(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16, vertical: AppSpacing.s12),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s16,
+        vertical: AppSpacing.s12,
+      ),
       onPressed: onTap,
       child: Row(
         children: [
-          Icon(icon, size: 20, color: AppColors.label(context)),
+          Icon(icon, size: 19, color: AppColors.primary(context)),
           const SizedBox(width: AppSpacing.s12),
           Text(
             label,
-            style: TextStyle(fontSize: 15, color: AppColors.label(context)),
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w500,
+              color: AppColors.label(context),
+            ),
           ),
           const Spacer(),
-          Icon(CupertinoIcons.chevron_forward, size: 14, color: AppColors.secondaryLabel(context)),
+          Icon(
+            CupertinoIcons.chevron_forward,
+            size: 14,
+            color: AppColors.secondaryLabel(context),
+          ),
         ],
       ),
     );

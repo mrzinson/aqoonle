@@ -5,6 +5,8 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../shared/widgets/ios_buttons.dart';
+import '../../../../shared/widgets/ios_grouped_card.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -14,7 +16,14 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final TextEditingController _phoneController = TextEditingController(text: "+252 ");
+  final TextEditingController _phoneController =
+      TextEditingController(text: "+252 ");
+
+  @override
+  void dispose() {
+    _phoneController.dispose();
+    super.dispose();
+  }
 
   void _handleContinueWhatsApp() {
     final phone = _phoneController.text.trim();
@@ -23,7 +32,6 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _handleContinueGoogle() {
-    // Navigate straight to Onboarding Curriculum or Chat
     context.push(AppRoutes.onboardingCurriculum);
   }
 
@@ -31,10 +39,6 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
       backgroundColor: AppColors.background(context),
-      navigationBar: const CupertinoNavigationBar(
-        border: null,
-        backgroundColor: CupertinoColors.transparent,
-      ),
       child: SafeArea(
         child: Padding(
           padding: AppSpacing.screenPadding,
@@ -42,19 +46,18 @@ class _LoginScreenState extends State<LoginScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Spacer(),
-
-              // App Logo / Symbol
               Center(
                 child: Container(
-                  width: 72,
-                  height: 72,
-                  decoration: BoxDecoration(
+                  width: 76,
+                  height: 76,
+                  decoration: ShapeDecoration(
                     color: AppColors.primary(context),
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusSheet),
-                    boxShadow: [
+                    shape: AppSpacing.continuousShape(AppSpacing.radiusSheet),
+                    shadows: [
                       BoxShadow(
-                        color: AppColors.primary(context).withOpacity(0.25),
-                        blurRadius: 20,
+                        color:
+                            AppColors.primary(context).withValues(alpha: 0.25),
+                        blurRadius: 22,
                         offset: const Offset(0, 8),
                       ),
                     ],
@@ -69,8 +72,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
               const SizedBox(height: AppSpacing.s24),
-
-              // Title & Subtitle
               Center(
                 child: Text(
                   "Ku soo dhowaw Aqoonle",
@@ -87,15 +88,12 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
               const SizedBox(height: AppSpacing.s40),
-
-              // Phone Number Input
-              Container(
-                decoration: BoxDecoration(
-                  color: AppColors.cardBackground(context),
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusMedium),
-                  border: Border.all(color: AppColors.separator(context), width: 0.5),
+              IosCard(
+                radius: AppSpacing.radiusPill,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.s16,
+                  vertical: AppSpacing.s4,
                 ),
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16, vertical: AppSpacing.s4),
                 child: CupertinoTextField(
                   controller: _phoneController,
                   keyboardType: TextInputType.phone,
@@ -116,73 +114,39 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
               const SizedBox(height: AppSpacing.s16),
-
-              // Continue with WhatsApp Button
-              CupertinoButton(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                color: AppColors.primary(context),
-                borderRadius: BorderRadius.circular(AppSpacing.radiusMedium),
+              IosPrimaryButton(
+                label: "Ku sii wad WhatsApp",
+                icon: CupertinoIcons.chat_bubble_fill,
                 onPressed: _handleContinueWhatsApp,
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(CupertinoIcons.chat_bubble_fill, color: CupertinoColors.white, size: 20),
-                    SizedBox(width: AppSpacing.s8),
-                    Text(
-                      "Ku sii wad WhatsApp",
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w600,
-                        color: CupertinoColors.white,
-                      ),
-                    ),
-                  ],
-                ),
               ),
               const SizedBox(height: AppSpacing.s20),
-
-              // Divider "AMA"
               Row(
                 children: [
-                  Expanded(child: Container(height: 0.5, color: AppColors.separator(context))),
+                  Expanded(
+                      child: Container(
+                          height: 0.5, color: AppColors.separator(context))),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s12),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: AppSpacing.s12),
                     child: Text(
                       "AMA",
-                      style: TextStyle(fontSize: 12, color: AppColors.secondaryLabel(context)),
+                      style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.secondaryLabel(context)),
                     ),
                   ),
-                  Expanded(child: Container(height: 0.5, color: AppColors.separator(context))),
+                  Expanded(
+                      child: Container(
+                          height: 0.5, color: AppColors.separator(context))),
                 ],
               ),
               const SizedBox(height: AppSpacing.s20),
-
-              // Continue with Google Button
-              CupertinoButton(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                color: AppColors.cardBackground(context),
-                borderRadius: BorderRadius.circular(AppSpacing.radiusMedium),
+              IosSecondaryButton(
+                label: "Ku gal Google",
+                icon: CupertinoIcons.globe,
                 onPressed: _handleContinueGoogle,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(CupertinoIcons.globe, color: AppColors.label(context), size: 20),
-                    const SizedBox(width: AppSpacing.s8),
-                    Text(
-                      "Ku gal Google",
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.label(context),
-                      ),
-                    ),
-                  ],
-                ),
               ),
-
               const Spacer(),
-
-              // Legal note
               Text(
                 "Markaad gasho, waxaad aqbashay Shuruudaha Adeegga iyo Xeerka Ilaalinta Xogta ee Aqoonle.",
                 style: AppTypography.caption(context),

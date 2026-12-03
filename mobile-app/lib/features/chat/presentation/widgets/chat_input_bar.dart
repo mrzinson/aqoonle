@@ -1,12 +1,20 @@
 import 'dart:ui';
+
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
+
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 
 class ChatInputBar extends StatefulWidget {
   final Function(String text) onSend;
+  final VoidCallback? onOpenFilters;
 
-  const ChatInputBar({super.key, required this.onSend});
+  const ChatInputBar({
+    super.key,
+    required this.onSend,
+    this.onOpenFilters,
+  });
 
   @override
   State<ChatInputBar> createState() => _ChatInputBarState();
@@ -38,70 +46,110 @@ class _ChatInputBarState extends State<ChatInputBar> {
   void _handleSend() {
     final text = _controller.text.trim();
     if (text.isEmpty) return;
+    HapticFeedback.lightImpact();
     widget.onSend(text);
     _controller.clear();
   }
 
   @override
   Widget build(BuildContext context) {
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: Container(
-          padding: const EdgeInsets.only(
-            left: AppSpacing.s16,
-            right: AppSpacing.s16,
-            top: AppSpacing.s8,
-            bottom: AppSpacing.s16,
-          ),
-          decoration: BoxDecoration(
-            color: AppColors.cardBackground(context).withOpacity(0.85),
-            border: Border(
-              top: BorderSide(color: AppColors.separator(context), width: 0.5),
-            ),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  child: CupertinoTextField(
-                    controller: _controller,
-                    placeholder: "Waydii su'aal manhajkaaga ku saabsan...",
-                    placeholderStyle: TextStyle(
-                      color: AppColors.secondaryLabel(context),
-                      fontSize: 15,
-                    ),
-                    style: TextStyle(
-                      color: AppColors.label(context),
-                      fontSize: 15,
-                    ),
-                    maxLines: 5,
-                    minLines: 1,
-                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: AppColors.background(context),
-                      borderRadius: BorderRadius.circular(AppSpacing.radiusSheet),
-                    ),
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => _handleSend(),
-                  ),
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.s12,
+          AppSpacing.s4,
+          AppSpacing.s12,
+          AppSpacing.s12,
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(28),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(6, 5, 6, 5),
+              decoration: BoxDecoration(
+                color: AppColors.glassFill(context),
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(
+                  color: AppColors.glassBorder(context),
+                  width: 0.6,
                 ),
-                const SizedBox(width: AppSpacing.s8),
-                CupertinoButton(
-                  padding: EdgeInsets.zero,
-                  minSize: 40,
-                  borderRadius: BorderRadius.circular(20),
-                  color: _canSend ? AppColors.primary(context) : AppColors.background(context),
-                  onPressed: _canSend ? _handleSend : null,
-                  child: Icon(
-                    CupertinoIcons.arrow_up,
-                    size: 20,
-                    color: _canSend ? CupertinoColors.white : AppColors.secondaryLabel(context),
+                boxShadow: [
+                  BoxShadow(
+                    color: CupertinoColors.black.withValues(
+                      alpha: AppColors.isDark(context) ? 0.36 : 0.08,
+                    ),
+                    blurRadius: 16,
+                    offset: const Offset(0, 4),
                   ),
-                ),
-              ],
+                ],
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  if (widget.onOpenFilters != null)
+                    CupertinoButton(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(38, 38),
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        widget.onOpenFilters!();
+                      },
+                      child: Icon(
+                        CupertinoIcons.book,
+                        size: 20,
+                        color: AppColors.secondaryLabel(context),
+                      ),
+                    ),
+                  Expanded(
+                    child: CupertinoTextField(
+                      controller: _controller,
+                      placeholder: "Fariin u qor Aqoonle AI...",
+                      placeholderStyle: TextStyle(
+                        color: AppColors.secondaryLabel(context),
+                        fontSize: 16,
+                      ),
+                      style: TextStyle(
+                        color: AppColors.label(context),
+                        fontSize: 16,
+                      ),
+                      maxLines: 5,
+                      minLines: 1,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.s12,
+                        vertical: 9,
+                      ),
+                      decoration: null,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _handleSend(),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.s4),
+                  AnimatedScale(
+                    scale: _canSend ? 1.0 : 0.92,
+                    duration: const Duration(milliseconds: 160),
+                    curve: Curves.easeOut,
+                    child: CupertinoButton(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(38, 38),
+                      borderRadius:
+                          BorderRadius.circular(AppSpacing.radiusPill),
+                      color: _canSend
+                          ? AppColors.primary(context)
+                          : AppColors.separator(context),
+                      onPressed: _canSend ? _handleSend : null,
+                      child: Icon(
+                        CupertinoIcons.arrow_up,
+                        size: 19,
+                        color: _canSend
+                            ? CupertinoColors.white
+                            : AppColors.secondaryLabel(context),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

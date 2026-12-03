@@ -4,6 +4,7 @@ import '../../../../core/storage/session_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../shared/widgets/ios_grouped_card.dart';
 
 class ChatToggleSheet extends ConsumerWidget {
   const ChatToggleSheet({super.key});
@@ -27,10 +28,12 @@ class ChatToggleSheet extends ConsumerWidget {
     final notifier = ref.read(studentProvider.notifier);
 
     return Container(
-      padding: const EdgeInsets.only(top: AppSpacing.s12, bottom: AppSpacing.s32),
+      padding:
+          const EdgeInsets.only(top: AppSpacing.s12, bottom: AppSpacing.s32),
       decoration: BoxDecoration(
         color: AppColors.cardBackground(context),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(AppSpacing.radiusSheet)),
+        borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(AppSpacing.radiusSheet)),
       ),
       child: SafeArea(
         top: false,
@@ -38,52 +41,56 @@ class ChatToggleSheet extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Drag handle
             Center(
               child: Container(
-                width: 36,
+                width: 38,
                 height: 5,
                 decoration: BoxDecoration(
                   color: AppColors.separator(context),
-                  borderRadius: BorderRadius.circular(2.5),
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
                 ),
               ),
             ),
             const SizedBox(height: AppSpacing.s16),
-
-            // Sheet Title
             Padding(
               padding: AppSpacing.screenPadding,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text("Habaynta AI-ga & Maaddada", style: AppTypography.title2(context)),
+                  Text("Habaynta AI-ga & Maaddada",
+                      style: AppTypography.title2(context)),
                   CupertinoButton(
-                    padding: EdgeInsets.zero,
-                    child: Text("Xir", style: TextStyle(color: AppColors.primary(context), fontWeight: FontWeight.w600)),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    color: AppColors.background(context),
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+                    minimumSize: const Size(44, 34),
+                    child: Text(
+                      "Xir",
+                      style: TextStyle(
+                        color: AppColors.primary(context),
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                      ),
+                    ),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                 ],
               ),
             ),
             const SizedBox(height: AppSpacing.s16),
-
-            // Section 1: Curriculum Textbooks Only Toggle
             Padding(
               padding: AppSpacing.screenPadding,
-              child: Container(
-                padding: const EdgeInsets.all(AppSpacing.s16),
-                decoration: BoxDecoration(
-                  color: AppColors.background(context),
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
-                ),
+              child: IosCard(
+                backgroundColor: AppColors.background(context),
                 child: Row(
                   children: [
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text("Buugaagta Manhajka oo Qura", style: AppTypography.headline(context)),
+                          Text("Buugaagta Manhajka oo Qura",
+                              style: AppTypography.headline(context)),
                           const SizedBox(height: AppSpacing.s4),
                           Text(
                             student.textbooksOnly
@@ -94,23 +101,21 @@ class ChatToggleSheet extends ConsumerWidget {
                         ],
                       ),
                     ),
+                    const SizedBox(width: AppSpacing.s12),
                     CupertinoSwitch(
                       value: student.textbooksOnly,
-                      activeColor: AppColors.primary(context),
-                      onChanged: (val) {
-                        notifier.toggleTextbooksOnly(val);
-                      },
+                      activeTrackColor: AppColors.primary(context),
+                      onChanged: notifier.toggleTextbooksOnly,
                     ),
                   ],
                 ),
               ),
             ),
             const SizedBox(height: AppSpacing.s20),
-
-            // Section 2: Subject Filter
             Padding(
               padding: AppSpacing.screenPadding,
-              child: Text("Dooro Maaddada (Subject Focus)", style: AppTypography.headline(context)),
+              child: Text("Dooro Maaddada (Subject Focus)",
+                  style: AppTypography.headline(context)),
             ),
             const SizedBox(height: AppSpacing.s12),
             SizedBox(
@@ -119,24 +124,29 @@ class ChatToggleSheet extends ConsumerWidget {
                 scrollDirection: Axis.horizontal,
                 padding: AppSpacing.screenPadding,
                 itemCount: subjects.length,
-                separatorBuilder: (context, index) => const SizedBox(width: AppSpacing.s8),
+                separatorBuilder: (context, index) =>
+                    const SizedBox(width: AppSpacing.s8),
                 itemBuilder: (context, index) {
                   final subject = subjects[index];
                   final isSelected = student.activeSubject == subject;
                   return CupertinoButton(
-                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
-                    color: isSelected ? AppColors.primary(context) : AppColors.background(context),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
+                    color: isSelected
+                        ? AppColors.primary(context)
+                        : AppColors.background(context),
                     borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
-                    minSize: 36,
-                    onPressed: () {
-                      notifier.setActiveSubject(subject);
-                    },
+                    minimumSize: const Size(44, 38),
+                    onPressed: () => notifier.setActiveSubject(subject),
                     child: Text(
                       subject,
                       style: TextStyle(
                         fontSize: 14,
-                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-                        color: isSelected ? CupertinoColors.white : AppColors.label(context),
+                        fontWeight:
+                            isSelected ? FontWeight.w600 : FontWeight.normal,
+                        color: isSelected
+                            ? CupertinoColors.white
+                            : AppColors.label(context),
                       ),
                     ),
                   );
@@ -144,19 +154,18 @@ class ChatToggleSheet extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.s20),
-
-            // Section 3: Active Curriculum / Grade Indicator
             Padding(
               padding: AppSpacing.screenPadding,
-              child: Container(
-                padding: const EdgeInsets.all(AppSpacing.s12),
-                decoration: BoxDecoration(
-                  color: AppColors.background(context),
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+              child: IosCard(
+                backgroundColor: AppColors.background(context),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.s16,
+                  vertical: AppSpacing.s12,
                 ),
                 child: Row(
                   children: [
-                    Icon(CupertinoIcons.book_fill, color: AppColors.primary(context), size: 20),
+                    Icon(CupertinoIcons.book_fill,
+                        color: AppColors.primary(context), size: 20),
                     const SizedBox(width: AppSpacing.s12),
                     Expanded(
                       child: Text(

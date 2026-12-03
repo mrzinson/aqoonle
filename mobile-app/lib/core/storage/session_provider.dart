@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class StudentState {
@@ -48,8 +47,8 @@ class StudentState {
 class StudentNotifier extends StateNotifier<StudentState> {
   StudentNotifier() : super(const StudentState());
 
-  void setCurriculum(String curriculum, {String? state}) {
-    state = this.state.copyWith(curriculum: curriculum, state: state);
+  void setCurriculum(String curriculum, {String? federalState}) {
+    state = state.copyWith(curriculum: curriculum, state: federalState);
   }
 
   void setGrade(int grade) {
@@ -69,6 +68,7 @@ class StudentNotifier extends StateNotifier<StudentState> {
   }
 }
 
-final studentProvider = StateNotifierProvider<StudentNotifier, StudentState>((ref) {
+final studentProvider =
+    StateNotifierProvider<StudentNotifier, StudentState>((ref) {
   return StudentNotifier();
 });

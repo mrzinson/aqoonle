@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,7 +8,8 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/storage/session_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
-import '../../../../core/theme/app_typography.dart';
+import '../../../../shared/widgets/ios_glass_pill.dart';
+import '../../../../shared/widgets/telegram_wallpaper.dart';
 import '../domain/chat_message.dart';
 import 'widgets/chat_input_bar.dart';
 import 'widgets/chat_message_item.dart';
@@ -27,7 +30,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   @override
   void initState() {
     super.initState();
-    // Starter welcome message from Aqoonle AI
     _messages.add(
       ChatMessageModel(
         id: "msg_1",
@@ -35,29 +37,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         content:
             "Asc! Waxaan ahay Aqoonle AI, macallinkaaga waxbarashada. Waxaad i waydiin kartaa su'aal kasta oo ku saabsan buugaagtaada manhajka rasmiga ah.",
         sources: [
-          const BookSource(bookTitle: "Bayooloji Fasalka 12aad", pageNumber: 45),
+          const BookSource(
+              bookTitle: "Bayooloji Fasalka 12aad", pageNumber: 45),
         ],
         createdAt: DateTime.now(),
       ),
     );
   }
 
-  void _openSidebar() {
-    setState(() {
-      _isSidebarOpen = true;
-    });
-  }
-
-  void _closeSidebar() {
-    setState(() {
-      _isSidebarOpen = false;
-    });
-  }
+  void _openSidebar() => setState(() => _isSidebarOpen = true);
+  void _closeSidebar() => setState(() => _isSidebarOpen = false);
 
   void _openToggleSheet() {
     showCupertinoModalPopup(
       context: context,
-      builder: (context) => const ChatToggleSheet(),
+      builder: (_) => const ChatToggleSheet(),
     );
   }
 
@@ -88,8 +82,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       _messages.add(userMessage);
     });
 
-    // Simulate grounded tutor streaming response
-    Future.delayed(const Duration(milliseconds: 600), () {
+    Future.delayed(const Duration(milliseconds: 550), () {
       if (!mounted) return;
       setState(() {
         _messages.add(
@@ -100,7 +93,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 "Su'aashaadu waxay si toos ah ugu jirtaa buugga manhajkaaga. Qodobka ugu muhiimsan waa in habka loo maro uu ka kooban yahay saddex heer:\n\n1. Qeexidda aasaasiga ah ee mawduuca.\n2. Tusaalayaasha lagu bixiyey casharka.\n3. Xalka iyo natiijada kama dambaysta ah.",
             sources: [
               BookSource(
-                bookTitle: "${student.activeSubject == 'Dhammaan' ? 'Bayooloji' : student.activeSubject} Fasalka ${student.grade}aad",
+                bookTitle:
+                    "${student.activeSubject == 'Dhammaan' ? 'Bayooloji' : student.activeSubject} F${student.grade}",
                 pageNumber: 38,
               ),
             ],
@@ -113,118 +107,97 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   void _handleSourceTap(BookSource source) {
-    // Open reader at specific book and page
     context.push(AppRoutes.library, extra: source.pageNumber);
   }
 
   @override
   Widget build(BuildContext context) {
     final student = ref.watch(studentProvider);
+    final topPadding = MediaQuery.of(context).padding.top + 68;
 
     return CupertinoPageScaffold(
-      navigationBar: CupertinoNavigationBar(
-        backgroundColor: AppColors.cardBackground(context).withOpacity(0.9),
-        border: Border(bottom: BorderSide(color: AppColors.separator(context), width: 0.5)),
-        leading: CupertinoButton(
-          padding: EdgeInsets.zero,
-          onPressed: _openSidebar,
-          child: Icon(
-            CupertinoIcons.sidebar_left,
-            color: AppColors.primary(context),
-            size: 24,
-          ),
-        ),
-        middle: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text("Aqoonle AI", style: AppTypography.headline(context)),
-            Text(
-              "${student.activeSubject} · Fasal ${student.grade}",
-              style: TextStyle(
-                fontSize: 11,
-                color: AppColors.secondaryLabel(context),
-                fontWeight: FontWeight.normal,
-              ),
-            ),
-          ],
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Button 1: New Chat
-            CupertinoButton(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              onPressed: _handleNewChat,
-              child: Icon(
-                CupertinoIcons.square_pencil,
-                color: AppColors.primary(context),
-                size: 22,
-              ),
-            ),
-            const SizedBox(width: 4),
-            // Button 2: Toggle / Filters Sheet
-            CupertinoButton(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              onPressed: _openToggleSheet,
-              child: Icon(
-                CupertinoIcons.slider_horizontal_3,
-                color: AppColors.primary(context),
-                size: 22,
-              ),
-            ),
-          ],
-        ),
-      ),
       child: Stack(
         children: [
-          // Main Chat Body
-          Column(
-            children: [
-              Expanded(
-                child: ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.s16,
-                    AppSpacing.s16,
-                    AppSpacing.s16,
-                    100, // Bottom clearance for floating input bar
-                  ),
-                  itemCount: _messages.length,
-                  itemBuilder: (context, index) {
-                    final message = _messages[index];
-                    return ChatMessageItem(
-                      message: message,
-                      onSourceTap: _handleSourceTap,
-                    );
-                  },
-                ),
+          // Telegram-inspired calm patterned wallpaper + messages
+          TelegramWallpaper(
+            child: ListView.builder(
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.s12,
+                topPadding,
+                AppSpacing.s12,
+                104,
               ),
-            ],
+              itemCount: _messages.length + 1,
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  return const _DateDividerPill(label: 'Maanta');
+                }
+                final message = _messages[index - 1];
+                return ChatMessageItem(
+                  message: message,
+                  onSourceTap: _handleSourceTap,
+                );
+              },
+            ),
           ),
 
-          // Floating Blurred Input Bar at Bottom
+          // Floating iOS Liquid-Glass Telegram-style Header
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: IosFloatingHeader(
+              leading: IosGlassCircleButton(
+                icon: CupertinoIcons.sidebar_left,
+                iconColor: AppColors.primary(context),
+                semanticLabel: 'Fur liiska',
+                onPressed: _openSidebar,
+              ),
+              middle: _TelegramBrandPill(
+                title: 'Aqoonle AI',
+                subtitle: '${student.activeSubject} · Fasal ${student.grade}',
+                onTap: _openToggleSheet,
+              ),
+              trailing: IosGlassActionPill(
+                actions: [
+                  IosPillAction(
+                    icon: CupertinoIcons.square_pencil,
+                    color: AppColors.primary(context),
+                    semanticLabel: 'Wadahadal cusub',
+                    onPressed: _handleNewChat,
+                  ),
+                  IosPillAction(
+                    icon: CupertinoIcons.slider_horizontal_3,
+                    color: AppColors.primary(context),
+                    semanticLabel: 'Habaynta',
+                    onPressed: _openToggleSheet,
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // Floating Pill Input Bar at Bottom
           Positioned(
             left: 0,
             right: 0,
             bottom: 0,
-            child: ChatInputBar(onSend: _handleSendMessage),
+            child: ChatInputBar(
+              onSend: _handleSendMessage,
+              onOpenFilters: _openToggleSheet,
+            ),
           ),
 
-          // Animated Sidebar Overlay (when opened)
+          // Sidebar Drawer Overlay
           if (_isSidebarOpen) ...[
-            // Dismissible backdrop
             GestureDetector(
               onTap: _closeSidebar,
-              child: AnimatedOpacity(
-                duration: const Duration(milliseconds: 250),
-                opacity: _isSidebarOpen ? 1.0 : 0.0,
-                child: Container(
-                  color: CupertinoColors.black.withOpacity(0.35),
-                ),
+              child: Container(
+                color: CupertinoColors.black.withValues(alpha: 0.38),
               ),
             ),
-            // Sidebar Drawer Content
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: ChatSidebar(
                 onNewChat: _handleNewChat,
                 onClose: _closeSidebar,
@@ -232,6 +205,136 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _TelegramBrandPill extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _TelegramBrandPill({
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: Container(
+            height: 44,
+            padding: const EdgeInsets.fromLTRB(6, 4, 14, 4),
+            decoration: BoxDecoration(
+              color: AppColors.glassFill(context),
+              borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+              border: Border.all(
+                color: AppColors.glassBorder(context),
+                width: 0.6,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: CupertinoColors.black.withValues(
+                    alpha: AppColors.isDark(context) ? 0.3 : 0.07,
+                  ),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary(context),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Center(
+                    child: Text(
+                      'A',
+                      style: TextStyle(
+                        color: CupertinoColors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.s8),
+                Flexible(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.label(context),
+                        ),
+                      ),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: AppColors.secondaryLabel(context),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DateDividerPill extends StatelessWidget {
+  final String label;
+
+  const _DateDividerPill({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Container(
+        margin: const EdgeInsets.only(bottom: AppSpacing.s12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        decoration: BoxDecoration(
+          color: AppColors.glassFill(context),
+          borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+          border: Border.all(
+            color: AppColors.glassBorder(context),
+            width: 0.5,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: AppColors.secondaryLabel(context),
+          ),
+        ),
       ),
     );
   }

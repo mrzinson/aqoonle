@@ -22,7 +22,8 @@ class AppRoutes {
 }
 
 final GoRouter appRouter = GoRouter(
-  initialLocation: AppRoutes.chat, // Default entry, can route to login if unauthenticated
+  initialLocation:
+      AppRoutes.chat, // Default entry, can route to login if unauthenticated
   routes: [
     GoRoute(
       path: AppRoutes.chat,

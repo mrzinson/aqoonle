@@ -14,14 +14,25 @@ class AppSpacing {
   static const double s48 = 48.0;
 
   // Screen horizontal padding
-  static const EdgeInsets screenPadding = EdgeInsets.symmetric(horizontal: 16.0);
+  static const EdgeInsets screenPadding =
+      EdgeInsets.symmetric(horizontal: 16.0);
 
-  // Corner Radii (Continuous Apple squircle)
-  static const double radiusSmall = 8.0;
-  static const double radiusMedium = 12.0;
-  static const double radiusCard = 16.0;
-  static const double radiusSheet = 24.0;
+  // Corner Radii (Apple iOS continuous rounded look)
+  static const double radiusSmall = 10.0;
+  static const double radiusMedium = 14.0;
+  static const double radiusCard = 18.0;
+  static const double radiusBubble = 18.0;
+  static const double radiusBubbleTail = 5.0;
+  static const double radiusSheet = 26.0;
   static const double radiusPill = 999.0;
 
   static BorderRadius squircle(double radius) => BorderRadius.circular(radius);
+
+  static ShapeBorder continuousShape(double radius,
+      {BorderSide side = BorderSide.none}) {
+    return ContinuousRectangleBorder(
+      borderRadius: BorderRadius.circular(radius * 1.4),
+      side: side,
+    );
+  }
 }

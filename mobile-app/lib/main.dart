@@ -27,7 +27,9 @@ class AqoonleApp extends StatelessWidget {
         // Automatically match system brightness for Cupertino
         final brightness = MediaQuery.of(context).platformBrightness;
         return CupertinoTheme(
-          data: brightness == Brightness.dark ? AppTheme.darkTheme : AppTheme.lightTheme,
+          data: brightness == Brightness.dark
+              ? AppTheme.darkTheme
+              : AppTheme.lightTheme,
           child: child ?? const SizedBox.shrink(),
         );
       },
