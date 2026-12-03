@@ -6,7 +6,7 @@ import 'package:aqoonle/main.dart';
 
 void main() {
   testWidgets(
-      'AqoonleApp renders uniform Settings icons, top-right Help dropdown, Legal/About pages, and Profile',
+      'AqoonleApp renders Books (2-line filters, cover cards, Downloaded) and Past Exams (Report, clean cards)',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(375, 812);
     tester.view.devicePixelRatio = 1.0;
@@ -19,38 +19,48 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Open Settings via overflow menu
+    // 1. Open Books from overflow menu
     await tester.tap(find.byIcon(CupertinoIcons.ellipsis_vertical));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Settings'));
+    await tester.tap(find.text('Books'));
     await tester.pumpAndSettle();
 
-    // Top-right Help dropdown opens as animated overlay menu
-    await tester.tap(find.byIcon(CupertinoIcons.question_circle));
-    await tester.pumpAndSettle();
-    expect(find.text('Help Center'), findsOneWidget);
-    expect(find.text('Report App Issue'), findsOneWidget);
+    expect(find.text('Books'), findsOneWidget);
+    expect(find.text('Read'), findsNothing); // Read button removed
+    expect(find.byIcon(CupertinoIcons.arrow_down_circle), findsOneWidget);
 
-    // Navigate to Help Center from Help dropdown
-    await tester.tap(find.text('Help Center'));
+    // Filter by Grade 5 (1-8 primary) -> shows primary subjects like Science
+    await tester.tap(find.text('G5'));
     await tester.pumpAndSettle();
-    expect(find.text('WhatsApp Support'), findsOneWidget);
-    expect(find.text('Email Support'), findsOneWidget);
+    expect(find.text('Science'), findsOneWidget);
 
-    // Back to Settings
+    // Open Downloaded page
+    await tester.tap(find.byIcon(CupertinoIcons.arrow_down_circle));
+    await tester.pumpAndSettle();
+    expect(find.text('Downloaded'), findsOneWidget);
+
+    // Back to Books, then back to Chat
+    await tester.tap(find.byIcon(CupertinoIcons.back));
+    await tester.pumpAndSettle();
     await tester.tap(find.byIcon(CupertinoIcons.back));
     await tester.pumpAndSettle();
 
-    // Scroll down to verify About & Legal section directly inside Settings
-    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    // 2. Open Past Exams from overflow menu
+    await tester.tap(find.byIcon(CupertinoIcons.ellipsis_vertical));
     await tester.pumpAndSettle();
-    expect(find.text('Terms of Use'), findsOneWidget);
-    expect(find.text('Privacy Policy'), findsOneWidget);
-    expect(find.text('About Aqoonle'), findsOneWidget);
+    await tester.tap(find.text('Past Exams'));
+    await tester.pumpAndSettle();
 
-    // Open About Aqoonle
-    await tester.tap(find.text('About Aqoonle'));
+    expect(find.text('Past Exams'), findsOneWidget);
+    expect(find.text('Somaliland National Exam'), findsWidgets);
+    expect(find.text('Biology · 2024'), findsOneWidget);
+    expect(find.textContaining('50 questions'), findsNothing);
+    expect(find.textContaining('60 min'), findsNothing);
+    expect(find.byIcon(CupertinoIcons.checkmark_seal_fill), findsNothing);
+
+    // Tap Report icon in Past Exams header
+    await tester.tap(find.byIcon(CupertinoIcons.exclamationmark_bubble));
     await tester.pumpAndSettle();
-    expect(find.text('Version 1.0.0'), findsOneWidget);
+    expect(find.text('Report Exam Issue'), findsOneWidget);
   });
 }

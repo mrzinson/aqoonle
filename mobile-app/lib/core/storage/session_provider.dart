@@ -36,6 +36,7 @@ class StudentState {
   final bool appLockEnabled;
   final bool improveModelData;
   final double cachedMb;
+  final List<String> downloadedBookIds;
   final List<ChatThreadSummary> threads;
   final String activeThreadId;
 
@@ -57,6 +58,7 @@ class StudentState {
     this.appLockEnabled = false,
     this.improveModelData = true,
     this.cachedMb = 42.5,
+    this.downloadedBookIds = const ['b_f4_bio', 'b_f4_chem'],
     this.threads = const [
       ChatThreadSummary(id: 't1', title: 'Sidee wadnuhu dhiigga u wareejiyaa?'),
       ChatThreadSummary(id: 't2', title: 'Newton\'s Laws of Motion'),
@@ -90,6 +92,7 @@ class StudentState {
     bool? appLockEnabled,
     bool? improveModelData,
     double? cachedMb,
+    List<String>? downloadedBookIds,
     List<ChatThreadSummary>? threads,
     String? activeThreadId,
   }) {
@@ -113,6 +116,7 @@ class StudentState {
       appLockEnabled: appLockEnabled ?? this.appLockEnabled,
       improveModelData: improveModelData ?? this.improveModelData,
       cachedMb: cachedMb ?? this.cachedMb,
+      downloadedBookIds: downloadedBookIds ?? this.downloadedBookIds,
       threads: threads ?? this.threads,
       activeThreadId: activeThreadId ?? this.activeThreadId,
     );
@@ -176,7 +180,18 @@ class StudentNotifier extends StateNotifier<StudentState> {
   }
 
   void clearAppCache() {
-    state = state.copyWith(cachedMb: 0.0);
+    state = state.copyWith(cachedMb: 0.0, downloadedBookIds: const []);
+  }
+
+  void toggleBookDownload(String bookId) {
+    final exists = state.downloadedBookIds.contains(bookId);
+    final updated = exists
+        ? state.downloadedBookIds.where((id) => id != bookId).toList()
+        : [...state.downloadedBookIds, bookId];
+    state = state.copyWith(
+      downloadedBookIds: updated,
+      cachedMb: updated.length * 14.2,
+    );
   }
 
   void incrementUsage() {

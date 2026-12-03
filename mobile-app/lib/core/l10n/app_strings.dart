@@ -15,7 +15,7 @@ class AppStrings {
       isSo ? 'Ka raadi wadahadallada...' : 'Search conversations...';
   String get explore => isSo ? 'Sahami' : 'Explore';
   String get recentChats => isSo ? 'WADAHADALLADII HORE' : 'RECENT CHATS';
-  String get library => isSo ? 'Maktabadda Buugaagta' : 'Textbook Library';
+  String get library => isSo ? 'Buugaagta' : 'Books';
   String get exams => isSo ? 'Imtixaanaadkii Hore' : 'Past Exams';
   String get settings => isSo ? 'Habaynta' : 'Settings';
   String get profile => isSo ? 'Profile-ka' : 'Profile';
