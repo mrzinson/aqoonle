@@ -164,10 +164,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               trailing: IosGlassActionPill(
                 actions: [
                   IosPillAction(
-                    icon: CupertinoIcons.slider_horizontal_3,
+                    icon: CupertinoIcons.square_pencil,
                     color: AppColors.primary(context),
-                    semanticLabel: 'Habaynta',
-                    onPressed: _openToggleSheet,
+                    semanticLabel: 'Wadahadal cusub',
+                    onPressed: _handleNewChat,
                   ),
                   IosPillAction(
                     icon: CupertinoIcons.ellipsis_vertical,
@@ -175,7 +175,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     semanticLabel: 'Menu-ga',
                     onPressed: () => showChatOverflowMenu(
                       context: context,
-                      onNewChat: _handleNewChat,
+                      onOpenFilters: _openToggleSheet,
                       onClearChat: _handleNewChat,
                     ),
                   ),

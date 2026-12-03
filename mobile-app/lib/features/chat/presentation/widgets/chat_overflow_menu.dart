@@ -14,7 +14,7 @@ import '../../../../core/theme/app_typography.dart';
 /// Displays an iOS-style animated frosted overflow menu anchored at the top-right.
 Future<void> showChatOverflowMenu({
   required BuildContext context,
-  required VoidCallback onNewChat,
+  required VoidCallback onOpenFilters,
   required VoidCallback onClearChat,
 }) {
   return showGeneralDialog<void>(
@@ -26,7 +26,7 @@ Future<void> showChatOverflowMenu({
     pageBuilder: (dialogContext, animation, secondaryAnimation) {
       return _ChatOverflowOverlay(
         animation: animation,
-        onNewChat: onNewChat,
+        onOpenFilters: onOpenFilters,
         onClearChat: onClearChat,
       );
     },
@@ -35,12 +35,12 @@ Future<void> showChatOverflowMenu({
 
 class _ChatOverflowOverlay extends ConsumerWidget {
   final Animation<double> animation;
-  final VoidCallback onNewChat;
+  final VoidCallback onOpenFilters;
   final VoidCallback onClearChat;
 
   const _ChatOverflowOverlay({
     required this.animation,
-    required this.onNewChat,
+    required this.onOpenFilters,
     required this.onClearChat,
   });
 
@@ -160,11 +160,11 @@ class _ChatOverflowOverlay extends ConsumerWidget {
 
                           // 3. Menu Actions
                           _OverflowMenuItem(
-                            icon: CupertinoIcons.square_pencil,
-                            label: 'Wadahadal Cusub',
+                            icon: CupertinoIcons.slider_horizontal_3,
+                            label: 'Habaynta AI-ga & Maaddada',
                             onTap: () {
                               Navigator.of(context).pop();
-                              onNewChat();
+                              onOpenFilters();
                             },
                           ),
                           _OverflowMenuItem(
