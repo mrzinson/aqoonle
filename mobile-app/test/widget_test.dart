@@ -121,11 +121,23 @@ void main() {
     await tester.tap(find.byIcon(CupertinoIcons.back));
     await tester.pumpAndSettle();
 
-    // Verify Chat '+' button opens Camera + Photos overflow boxes
+    // Verify Chat '+' button opens Camera + Photos equal-height overflow boxes
     await tester.tap(find.byIcon(CupertinoIcons.plus));
     await tester.pumpAndSettle();
     expect(find.text('Camera'), findsOneWidget);
     expect(find.text('Photos'), findsOneWidget);
+    final cameraBox = find.ancestor(
+      of: find.text('Camera'),
+      matching: find.byType(GestureDetector),
+    );
+    final photosBox = find.ancestor(
+      of: find.text('Photos'),
+      matching: find.byType(GestureDetector),
+    );
+    expect(
+      tester.getSize(cameraBox.first).height,
+      equals(tester.getSize(photosBox.first).height),
+    );
     await tester.tapAt(const Offset(200, 100)); // Dismiss overflow
     await tester.pumpAndSettle();
 
@@ -148,32 +160,34 @@ void main() {
     expect(find.text('Report Exam Issue'), findsOneWidget);
   });
 
-  testWidgets('ChatMessageItem renders up to 5 images neatly on 375px phone',
+  testWidgets('ChatMessageItem renders 1-5 image Telegram mosaics cleanly',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(375, 812);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
 
-    final msg = ChatMessageModel(
-      id: 'm1',
-      role: 'user',
-      content: 'Explain these 5 diagram photos',
-      images: List<Uint8List>.filled(5, _samplePng),
-      createdAt: DateTime(2026, 12, 4),
-    );
+    for (final count in [1, 2, 3, 4, 5]) {
+      final msg = ChatMessageModel(
+        id: 'm_$count',
+        role: 'user',
+        content: count == 5 ? 'Explain these 5 diagram photos' : '',
+        images: List<Uint8List>.filled(count, _samplePng),
+        createdAt: DateTime(2026, 12, 4),
+      );
 
-    await tester.pumpWidget(
-      CupertinoApp(
-        home: CupertinoPageScaffold(
-          child: Center(
-            child: ChatMessageItem(message: msg),
+      await tester.pumpWidget(
+        CupertinoApp(
+          home: CupertinoPageScaffold(
+            child: Center(
+              child: ChatMessageItem(message: msg),
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
+      expect(find.byType(Image), findsNWidgets(count));
+    }
     expect(find.text('Explain these 5 diagram photos'), findsOneWidget);
-    expect(find.byType(Image), findsNWidgets(5));
   });
 }

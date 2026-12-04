@@ -442,29 +442,26 @@ class _AttachmentOverflowCard extends StatelessWidget {
               ),
             ],
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _AttachmentSourceBox(
-                    icon: CupertinoIcons.camera_fill,
-                    label: 'Camera',
-                    onTap: onSelectCamera,
-                  ),
-                  const SizedBox(width: 10),
-                  _AttachmentSourceBox(
-                    icon: CupertinoIcons.photo_on_rectangle,
-                    label: 'Photos',
-                    subtitle:
-                        count > 0 ? '$count/$maxCount' : 'Up to $maxCount',
-                    onTap: onSelectPhotos,
-                  ),
-                ],
-              ),
-            ],
+          child: IntrinsicHeight(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _AttachmentSourceBox(
+                  icon: CupertinoIcons.camera_fill,
+                  label: 'Camera',
+                  subtitle: 'Take photo',
+                  onTap: onSelectCamera,
+                ),
+                const SizedBox(width: 10),
+                _AttachmentSourceBox(
+                  icon: CupertinoIcons.photo_on_rectangle,
+                  label: 'Photos',
+                  subtitle: count > 0 ? '$count/$maxCount' : 'Up to $maxCount',
+                  onTap: onSelectPhotos,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -523,6 +520,7 @@ class _AttachmentSourceBoxState extends State<_AttachmentSourceBox> {
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
                 width: 38,

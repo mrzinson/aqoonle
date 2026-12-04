@@ -104,35 +104,37 @@ class _ChatMessageItemState extends State<ChatMessageItem> {
     );
   }
 
-  /// Fully rounded pill-like user message bubble without timestamp/checkmarks.
+  /// Telegram-style user message bubble (thin 1.5px accent border + tight hairline mosaic).
   Widget _buildUserBubble(BuildContext context) {
     final images = widget.message.images;
     final hasText = widget.message.content.isNotEmpty;
     final hasImages = images.isNotEmpty;
+    final outerRadius = hasImages ? 18.0 : 22.0;
 
     return Align(
       alignment: AlignmentDirectional.centerEnd,
       child: Container(
         constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width * 0.78,
+          maxWidth:
+              MediaQuery.of(context).size.width * (hasImages ? 0.76 : 0.78),
         ),
         margin: const EdgeInsets.only(
           top: AppSpacing.s8,
           bottom: AppSpacing.s12,
           left: 56,
         ),
-        padding: EdgeInsets.fromLTRB(
-          hasImages ? 8 : AppSpacing.s16,
-          hasImages ? 8 : 11,
-          hasImages ? 8 : AppSpacing.s16,
-          hasImages && !hasText ? 8 : 11,
-        ),
+        padding: hasImages
+            ? const EdgeInsets.all(1.5)
+            : const EdgeInsets.symmetric(
+                horizontal: AppSpacing.s16,
+                vertical: 11,
+              ),
         decoration: BoxDecoration(
           color: AppColors.primary(context),
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(outerRadius),
           boxShadow: [
             BoxShadow(
-              color: AppColors.primary(context).withValues(alpha: 0.22),
+              color: AppColors.primary(context).withValues(alpha: 0.18),
               blurRadius: 10,
               offset: const Offset(0, 3),
             ),
@@ -142,13 +144,17 @@ class _ChatMessageItemState extends State<ChatMessageItem> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            if (hasImages) _buildImageGrid(context, images),
-            if (hasImages && hasText) const SizedBox(height: 8),
-            if (hasText)
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: hasImages ? 8 : 0,
+            if (hasImages)
+              ClipRRect(
+                borderRadius: BorderRadius.vertical(
+                  top: const Radius.circular(16.5),
+                  bottom: Radius.circular(hasText ? 4.0 : 16.5),
                 ),
+                child: _buildTelegramMosaic(context, images),
+              ),
+            if (hasImages && hasText)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
                 child: Text(
                   widget.message.content,
                   style: const TextStyle(
@@ -158,55 +164,151 @@ class _ChatMessageItemState extends State<ChatMessageItem> {
                   ),
                 ),
               ),
+            if (!hasImages && hasText)
+              Text(
+                widget.message.content,
+                style: const TextStyle(
+                  fontSize: 16,
+                  height: 1.4,
+                  color: CupertinoColors.white,
+                ),
+              ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildImageGrid(BuildContext context, List<Uint8List> images) {
+  Widget _buildMosaicTile(BuildContext context, Uint8List bytes) {
+    return GestureDetector(
+      onTap: () => _openImageLightbox(context, bytes),
+      child: SizedBox.expand(
+        child: Image.memory(
+          bytes,
+          fit: BoxFit.cover,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTelegramMosaic(BuildContext context, List<Uint8List> images) {
+    const gap = 1.5;
+
     if (images.length == 1) {
-      return GestureDetector(
-        onTap: () => _openImageLightbox(context, images.first),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 220, maxHeight: 200),
-            child: Image.memory(
-              images.first,
-              fit: BoxFit.cover,
-              width: 220,
-              height: 170,
-            ),
-          ),
+      return SizedBox(
+        width: 248,
+        height: 204,
+        child: _buildMosaicTile(context, images.first),
+      );
+    }
+
+    if (images.length == 2) {
+      return SizedBox(
+        width: 266,
+        height: 186,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: _buildMosaicTile(context, images[0])),
+            const SizedBox(width: gap),
+            Expanded(child: _buildMosaicTile(context, images[1])),
+          ],
         ),
       );
     }
 
-    final tileWidth = images.length <= 4 ? 102.0 : 78.0;
-    final tileHeight = images.length <= 4 ? 102.0 : 78.0;
-
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      alignment: WrapAlignment.end,
-      children: [
-        for (final bytes in images)
-          GestureDetector(
-            onTap: () => _openImageLightbox(context, bytes),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: SizedBox(
-                width: tileWidth,
-                height: tileHeight,
-                child: Image.memory(
-                  bytes,
-                  fit: BoxFit.cover,
-                ),
+    if (images.length == 3) {
+      return SizedBox(
+        width: 266,
+        height: 214,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              flex: 3,
+              child: _buildMosaicTile(context, images[0]),
+            ),
+            const SizedBox(width: gap),
+            Expanded(
+              flex: 2,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: _buildMosaicTile(context, images[1])),
+                  const SizedBox(height: gap),
+                  Expanded(child: _buildMosaicTile(context, images[2])),
+                ],
               ),
             ),
+          ],
+        ),
+      );
+    }
+
+    if (images.length == 4) {
+      return SizedBox(
+        width: 266,
+        height: 230,
+        child: Column(
+          children: [
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: _buildMosaicTile(context, images[0])),
+                  const SizedBox(width: gap),
+                  Expanded(child: _buildMosaicTile(context, images[1])),
+                ],
+              ),
+            ),
+            const SizedBox(height: gap),
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: _buildMosaicTile(context, images[2])),
+                  const SizedBox(width: gap),
+                  Expanded(child: _buildMosaicTile(context, images[3])),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // 5 images: 2 wide on top + 3 equal on bottom (edge-to-edge Telegram collage)
+    return SizedBox(
+      width: 268,
+      height: 236,
+      child: Column(
+        children: [
+          SizedBox(
+            height: 132,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: _buildMosaicTile(context, images[0])),
+                const SizedBox(width: gap),
+                Expanded(child: _buildMosaicTile(context, images[1])),
+              ],
+            ),
           ),
-      ],
+          const SizedBox(height: gap),
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: _buildMosaicTile(context, images[2])),
+                const SizedBox(width: gap),
+                Expanded(child: _buildMosaicTile(context, images[3])),
+                const SizedBox(width: gap),
+                Expanded(child: _buildMosaicTile(context, images[4])),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
