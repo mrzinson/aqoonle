@@ -1,21 +1,26 @@
 from app.schemas.auth import (
-    FirebaseLoginRequest,
-    TokenResponse,
+    AuthResponse,
+    GoogleAuthRequest,
+    LoginRequest,
+    SignupRequest,
     WhatsAppCheckRequest,
     WhatsAppCheckResponse,
     WhatsAppInitiateRequest,
     WhatsAppInitiateResponse,
 )
 from app.schemas.curriculum import CurriculumInfo, CurriculumsResponse, StateInfo
-from app.schemas.user import UserBase, UserResponse, UserUpdate
+from app.schemas.user import OnboardingCompleteRequest, UserBase, UserResponse, UserUpdate
 
 __all__ = [
+    "SignupRequest",
+    "LoginRequest",
+    "GoogleAuthRequest",
+    "AuthResponse",
     "WhatsAppInitiateRequest",
     "WhatsAppInitiateResponse",
     "WhatsAppCheckRequest",
     "WhatsAppCheckResponse",
-    "FirebaseLoginRequest",
-    "TokenResponse",
+    "OnboardingCompleteRequest",
     "UserBase",
     "UserUpdate",
     "UserResponse",

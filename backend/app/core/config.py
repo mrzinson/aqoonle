@@ -1,3 +1,4 @@
+import urllib.parse
 from functools import lru_cache
 from pathlib import Path
 
@@ -5,6 +6,7 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _ROOT_ENV = Path(__file__).resolve().parents[3] / ".env"
+_DEFAULT_INSECURE_SECRET = "change-me-in-production-super-secret-key-32-chars-min"
 
 
 class Settings(BaseSettings):
@@ -19,8 +21,9 @@ class Settings(BaseSettings):
     APP_ENV: str = "development"
     DEBUG: bool = False
     API_V1_PREFIX: str = "/v1"
-    SECRET_KEY: str = Field(default="change-me-in-production-super-secret-key-32-chars-min")
+    SECRET_KEY: str = Field(default=_DEFAULT_INSECURE_SECRET)
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 30  # 30 days
+    ALLOWED_ORIGINS: str = "*"
 
     # Hostinger MySQL Database
     DB_HOST: str | None = None
@@ -49,14 +52,15 @@ class Settings(BaseSettings):
     R2_BUCKET: str | None = None
     R2_PUBLIC_BASE_URL: str | None = None
 
-    # WhatsApp Bot Verification
+    # Google Sign-In (direct ID token verification, no Firebase)
+    GOOGLE_CLIENT_ID: str | None = None
+
+    # WhatsApp Bot Verification (Meta Cloud API)
     WHATSAPP_BOT_NUMBER: str | None = None
+    WHATSAPP_PHONE_NUMBER_ID: str | None = None
     WHATSAPP_API_TOKEN: str | None = None
     WHATSAPP_VERIFY_TOKEN: str | None = "aqoonle_verify_token_webhook"
-
-    # Firebase Authentication
-    FIREBASE_PROJECT_ID: str | None = None
-    FIREBASE_SERVICE_ACCOUNT_PATH: str | None = None
+    WHATSAPP_APP_SECRET: str | None = None
 
     # Redis (Optional)
     REDIS_URL: str | None = None
@@ -66,12 +70,32 @@ class Settings(BaseSettings):
         return self.APP_ENV.lower() == "production"
 
     @property
+    def cors_origins(self) -> list[str]:
+        raw = self.ALLOWED_ORIGINS.strip()
+        if not raw or raw == "*":
+            return ["*"]
+        return [origin.strip() for origin in raw.split(",") if origin.strip()]
+
+    def validate_startup(self) -> None:
+        """Fail fast in production when critical secrets are missing or insecure."""
+        if self.is_production:
+            if not self.SECRET_KEY or self.SECRET_KEY == _DEFAULT_INSECURE_SECRET or len(self.SECRET_KEY) < 32:
+                raise RuntimeError(
+                    "SECRET_KEY must be set to a random 32+ character string in production."
+                )
+            if not all([self.DB_HOST, self.DB_NAME, self.DB_USER, self.DB_PASSWORD]):
+                raise RuntimeError(
+                    "DB_HOST, DB_NAME, DB_USER, and DB_PASSWORD must be configured in production."
+                )
+
+    @property
     def database_url_async(self) -> str | None:
         if not all([self.DB_HOST, self.DB_NAME, self.DB_USER]):
             return None
-        password = self.DB_PASSWORD or ""
+        password = urllib.parse.quote_plus(self.DB_PASSWORD or "")
+        user = urllib.parse.quote_plus(self.DB_USER or "")
         return (
-            f"mysql+aiomysql://{self.DB_USER}:{password}@"
+            f"mysql+aiomysql://{user}:{password}@"
             f"{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}?charset=utf8mb4"
         )
 
@@ -79,9 +103,10 @@ class Settings(BaseSettings):
     def database_url_sync(self) -> str | None:
         if not all([self.DB_HOST, self.DB_NAME, self.DB_USER]):
             return None
-        password = self.DB_PASSWORD or ""
+        password = urllib.parse.quote_plus(self.DB_PASSWORD or "")
+        user = urllib.parse.quote_plus(self.DB_USER or "")
         return (
-            f"mysql+pymysql://{self.DB_USER}:{password}@"
+            f"mysql+pymysql://{user}:{password}@"
             f"{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}?charset=utf8mb4"
         )
 

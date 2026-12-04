@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/network/auth_api_service.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/storage/session_provider.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -73,18 +74,45 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
       _isSubmitting = true;
     });
 
-    await Future.delayed(const Duration(milliseconds: 280));
-    if (!mounted) return;
+    final phoneFormatted =
+        _method == AuthMethod.phone ? '+252 $phoneDigits' : null;
+    final emailFormatted = _method == AuthMethod.email ? email : null;
 
-    ref.read(studentProvider.notifier).completeAuth(
+    try {
+      if (AuthApiService.isConfigured) {
+        final auth = await AuthApiService.instance.signup(
           name: name,
-          phone: _method == AuthMethod.phone ? '+252 $phoneDigits' : null,
-          email: _method == AuthMethod.email ? email : null,
-          acceptedTerms: false,
+          phone: phoneFormatted,
+          email: emailFormatted,
+          password: password,
         );
+        if (!mounted) return;
+        ref.read(studentProvider.notifier).completeAuth(
+              name: auth.name ?? name,
+              phone: auth.phone ?? phoneFormatted,
+              email: auth.email ?? emailFormatted,
+              acceptedTerms: false,
+            );
+      } else {
+        await Future.delayed(const Duration(milliseconds: 280));
+        if (!mounted) return;
+        ref.read(studentProvider.notifier).completeAuth(
+              name: name,
+              phone: phoneFormatted,
+              email: emailFormatted,
+              acceptedTerms: false,
+            );
+      }
 
-    setState(() => _isSubmitting = false);
-    context.push(AppRoutes.onboardingCurriculum);
+      setState(() => _isSubmitting = false);
+      context.push(AppRoutes.onboardingCurriculum);
+    } on ApiFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _errorText = e.message;
+      });
+    }
   }
 
   Future<void> _handleGoogleSignup() async {

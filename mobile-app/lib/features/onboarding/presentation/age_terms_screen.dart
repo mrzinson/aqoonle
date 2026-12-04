@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/network/auth_api_service.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/storage/session_provider.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -56,7 +57,7 @@ class _AgeTermsScreenState extends ConsumerState<AgeTermsScreen> {
 
   bool get _canComplete => _isValidAge && _acceptedTerms;
 
-  void _handleFinish() {
+  Future<void> _handleFinish() async {
     final age = _parsedAge;
     if (age == null || age < 5 || age > 99) {
       setState(() {
@@ -72,6 +73,23 @@ class _AgeTermsScreenState extends ConsumerState<AgeTermsScreen> {
     }
 
     HapticFeedback.lightImpact();
+    final student = ref.read(studentProvider);
+    if (AuthApiService.isConfigured) {
+      try {
+        await AuthApiService.instance.completeOnboarding(
+          curriculum: student.curriculum,
+          state: student.state,
+          grade: student.grade,
+          age: age,
+        );
+      } on ApiFailure catch (e) {
+        if (!mounted) return;
+        setState(() => _errorText = e.message);
+        return;
+      }
+    }
+
+    if (!mounted) return;
     ref.read(studentProvider.notifier).completeAgeAndTerms(
           age: age,
           acceptedTerms: true,

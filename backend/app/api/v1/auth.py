@@ -3,32 +3,47 @@ import urllib.parse
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.rate_limit import SlidingWindowRateLimiter
 from app.core.security import (
     create_access_token,
     decode_access_token,
     generate_session_token,
     generate_whatsapp_code,
+    hash_password,
+    normalize_phone,
+    verify_google_id_token,
+    verify_password,
+    verify_whatsapp_webhook_signature,
 )
 from app.db.models.user import User
 from app.db.models.verification import WhatsAppVerification
 from app.db.session import get_db
 from app.schemas.auth import (
+    AuthResponse,
+    GoogleAuthRequest,
+    LoginRequest,
+    SignupRequest,
     WhatsAppCheckRequest,
     WhatsAppCheckResponse,
     WhatsAppInitiateRequest,
     WhatsAppInitiateResponse,
 )
-from app.schemas.user import UserResponse
+from app.schemas.user import OnboardingCompleteRequest, UserResponse
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+_signup_limiter = SlidingWindowRateLimiter(max_requests=8, window_seconds=60, key_prefix="auth:signup")
+_login_limiter = SlidingWindowRateLimiter(max_requests=10, window_seconds=60, key_prefix="auth:login")
+_whatsapp_limiter = SlidingWindowRateLimiter(max_requests=6, window_seconds=60, key_prefix="auth:wa")
 
 
 async def get_current_user(
@@ -39,41 +54,218 @@ async def get_current_user(
     if not auth_header or not auth_header.startswith("Bearer "):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Fadlan soo gal si aad u sii wadato (Authentication required)",
+            detail="Authentication required.",
         )
-    token = auth_header.split(" ")[1]
+    token = auth_header.split(" ", 1)[1]
     payload = decode_access_token(token)
     if not payload or "sub" not in payload:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token-ku wuu dhacay ama ma shaqaynayo (Invalid token)",
+            detail="Invalid or expired token.",
         )
-    user_id = int(payload["sub"])
+    try:
+        user_id = int(payload["sub"])
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token subject.",
+        ) from exc
+
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
     if not user or not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Akoonka lama helin ama waa la xiray",
+            detail="Account not found or disabled.",
         )
     return user
 
 
-@router.post("/whatsapp/initiate", response_model=WhatsAppInitiateResponse)
+@router.post(
+    "/signup",
+    response_model=AuthResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(_signup_limiter)],
+)
+async def signup_with_password(
+    data: SignupRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Register a new student using Phone + Password or Email + Password."""
+    normalized_phone = normalize_phone(data.phone) if data.phone and data.phone.strip() else None
+    normalized_email = data.email.strip().lower() if data.email and data.email.strip() else None
+
+    if normalized_phone:
+        if len(normalized_phone) < 10:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Enter a valid phone number.",
+            )
+        existing = await db.execute(select(User).where(User.phone == normalized_phone))
+        if existing.scalar_one_or_none():
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An account with this phone number already exists.",
+            )
+
+    if normalized_email:
+        if "@" not in normalized_email or "." not in normalized_email.split("@")[-1]:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Enter a valid email address.",
+            )
+        existing = await db.execute(select(User).where(User.email == normalized_email))
+        if existing.scalar_one_or_none():
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An account with this email already exists.",
+            )
+
+    user = User(
+        name=data.name.strip(),
+        phone=normalized_phone,
+        email=normalized_email,
+        password_hash=hash_password(data.password),
+        auth_provider="phone" if normalized_phone else "email",
+        language="en",
+        accepted_terms=False,
+        is_active=True,
+    )
+    db.add(user)
+    await db.commit()
+    await db.refresh(user)
+
+    token = create_access_token(subject=user.id)
+    return AuthResponse(
+        access_token=token,
+        is_new_user=True,
+        user=UserResponse.model_validate(user),
+    )
+
+
+@router.post(
+    "/login",
+    response_model=AuthResponse,
+    dependencies=[Depends(_login_limiter)],
+)
+async def login_with_password(
+    data: LoginRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Authenticate an existing student using Phone + Password or Email + Password."""
+    user: User | None = None
+
+    if data.phone and data.phone.strip():
+        normalized_phone = normalize_phone(data.phone)
+        res = await db.execute(select(User).where(User.phone == normalized_phone))
+        user = res.scalar_one_or_none()
+    elif data.email and data.email.strip():
+        normalized_email = data.email.strip().lower()
+        res = await db.execute(select(User).where(User.email == normalized_email))
+        user = res.scalar_one_or_none()
+
+    if not user or not user.password_hash or not verify_password(data.password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid phone/email or password.",
+        )
+
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account is disabled.",
+        )
+
+    token = create_access_token(subject=user.id)
+    return AuthResponse(
+        access_token=token,
+        is_new_user=not user.accepted_terms,
+        user=UserResponse.model_validate(user),
+    )
+
+
+@router.post(
+    "/google",
+    response_model=AuthResponse,
+    dependencies=[Depends(_login_limiter)],
+)
+async def login_with_google(
+    data: GoogleAuthRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Verify a Google Sign-In ID token directly (no Firebase required)."""
+    claims = await verify_google_id_token(
+        id_token=data.id_token,
+        expected_client_id=settings.GOOGLE_CLIENT_ID,
+    )
+    if not claims:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or unverified Google token.",
+        )
+
+    google_sub = str(claims["sub"])
+    email = str(claims["email"]).strip().lower()
+    name = claims.get("name")
+
+    res = await db.execute(select(User).where(User.google_sub == google_sub))
+    user = res.scalar_one_or_none()
+
+    is_new = False
+    if not user:
+        res_by_email = await db.execute(select(User).where(User.email == email))
+        user = res_by_email.scalar_one_or_none()
+        if user:
+            user.google_sub = google_sub
+            if not user.name and name:
+                user.name = name
+        else:
+            is_new = True
+            user = User(
+                email=email,
+                google_sub=google_sub,
+                name=name or "Student",
+                auth_provider="google",
+                language="en",
+                accepted_terms=False,
+                is_active=True,
+            )
+            db.add(user)
+        await db.commit()
+        await db.refresh(user)
+
+    token = create_access_token(subject=user.id)
+    return AuthResponse(
+        access_token=token,
+        is_new_user=is_new or not user.accepted_terms,
+        user=UserResponse.model_validate(user),
+    )
+
+
+@router.post(
+    "/whatsapp/initiate",
+    response_model=WhatsAppInitiateResponse,
+    dependencies=[Depends(_whatsapp_limiter)],
+)
 async def initiate_whatsapp_verification(
     data: WhatsAppInitiateRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """
     Step 1: Student submits phone number.
-    Server generates an 'A+V******' verification code and return a pre-filled WhatsApp deep-link.
+    Server generates an 'A+V******' verification code and returns a pre-filled WhatsApp deep link.
     """
-    clean_phone = data.phone.strip().replace(" ", "").replace("-", "")
+    clean_phone = normalize_phone(data.phone)
+    if len(clean_phone) < 10:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Enter a valid phone number including country code.",
+        )
+
     code = generate_whatsapp_code()
     session_token = generate_session_token()
     expires_at = datetime.now(UTC) + timedelta(minutes=10)
 
-    # Save pending verification
     verification = WhatsAppVerification(
         phone=clean_phone,
         code=code,
@@ -84,7 +276,7 @@ async def initiate_whatsapp_verification(
     db.add(verification)
     await db.commit()
 
-    bot_number = settings.WHATSAPP_BOT_NUMBER or "252610000000"
+    bot_number = (settings.WHATSAPP_BOT_NUMBER or "252610000000").lstrip("+")
     encoded_text = urllib.parse.quote(code)
     whatsapp_url = f"https://wa.me/{bot_number}?text={encoded_text}"
 
@@ -103,13 +295,36 @@ async def verify_webhook_hub(
     hub_verify_token: Annotated[str | None, Query(alias="hub.verify_token")] = None,
     hub_challenge: Annotated[str | None, Query(alias="hub.challenge")] = None,
 ):
-    """
-    WhatsApp Cloud API verification handshake.
-    """
+    """WhatsApp Cloud API webhook verification handshake."""
     if hub_mode == "subscribe" and hub_verify_token == settings.WHATSAPP_VERIFY_TOKEN:
         logger.info("WhatsApp webhook verified successfully.")
-        return Response(content=hub_challenge, media_type="text/plain")
+        return Response(content=hub_challenge or "", media_type="text/plain")
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Verification token mismatch")
+
+
+async def _send_whatsapp_confirmation(recipient_phone: str) -> None:
+    """Optionally sends a brief confirmation back to the student via Meta Cloud API."""
+    if not settings.WHATSAPP_API_TOKEN or not settings.WHATSAPP_PHONE_NUMBER_ID:
+        return
+
+    url = f"https://graph.facebook.com/v21.0/{settings.WHATSAPP_PHONE_NUMBER_ID}/messages"
+    payload = {
+        "messaging_product": "whatsapp",
+        "to": recipient_phone.lstrip("+"),
+        "type": "text",
+        "text": {
+            "body": "Aqoonle: Your number is verified! Return to the Aqoonle app to continue."
+        },
+    }
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            await client.post(
+                url,
+                headers={"Authorization": f"Bearer {settings.WHATSAPP_API_TOKEN}"},
+                json=payload,
+            )
+    except httpx.HTTPError:
+        logger.warning("Failed to send WhatsApp confirmation message.")
 
 
 @router.post("/whatsapp/webhook")
@@ -118,19 +333,25 @@ async def receive_whatsapp_message(
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """
-    Step 2: Receives incoming WhatsApp messages from WhatsApp Business API or webhook provider.
-    When a student sends their 'A+V******' code, the server verifies them instantly.
+    Step 2: Receives incoming WhatsApp messages from Meta Cloud API.
+    Verifies X-Hub-Signature-256 when WHATSAPP_APP_SECRET is configured.
     """
+    raw_body = await request.body()
+    signature = request.headers.get("X-Hub-Signature-256")
+    if not verify_whatsapp_webhook_signature(raw_body, signature, settings.WHATSAPP_APP_SECRET):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid WhatsApp webhook signature.",
+        )
+
     try:
         payload = await request.json()
     except (ValueError, TypeError):
         return {"status": "ignored", "reason": "invalid_json"}
 
-    # Extract message body and sender phone (flexible for WhatsApp Cloud API & standard bot gateways)
     message_text: str | None = None
     sender_phone: str | None = None
 
-    # Standard WhatsApp Cloud API structure
     if "entry" in payload:
         try:
             changes = payload["entry"][0]["changes"][0]["value"]
@@ -139,10 +360,9 @@ async def receive_whatsapp_message(
                 if msg.get("type") == "text":
                     message_text = msg["text"]["body"].strip()
                 sender_phone = msg.get("from")
-        except (IndexError, KeyError):
+        except (IndexError, KeyError, TypeError):
             pass
-    # Custom / Direct bot gateway structure (e.g. { "phone": "...", "message": "A+V..." })
-    elif "message" in payload and "phone" in payload:
+    elif "message" in payload and "phone" in payload and not settings.is_production:
         message_text = str(payload["message"]).strip()
         sender_phone = str(payload["phone"]).strip()
 
@@ -152,7 +372,6 @@ async def receive_whatsapp_message(
     code = message_text.upper()
     now = datetime.now(UTC)
 
-    # Find matching pending verification
     stmt = select(WhatsAppVerification).where(
         WhatsAppVerification.code == code,
         WhatsAppVerification.status == "pending",
@@ -162,31 +381,31 @@ async def receive_whatsapp_message(
     verification = result.scalar_one_or_none()
 
     if not verification:
-        logger.warning(f"Verification code {code} not found or expired.")
+        logger.warning("WhatsApp verification code not found or expired.")
         return {"status": "failed", "reason": "code_not_found_or_expired"}
 
-    # Find or create User
-    phone_to_use = sender_phone or verification.phone
-    user_stmt = select(User).where(User.phone == phone_to_use)
-    user_result = await db.execute(user_stmt)
+    phone_to_use = normalize_phone(sender_phone) if sender_phone else verification.phone
+    user_result = await db.execute(select(User).where(User.phone == phone_to_use))
     user = user_result.scalar_one_or_none()
 
     if not user:
         user = User(
             phone=phone_to_use,
-            language="so",
+            auth_provider="whatsapp",
+            language="en",
+            accepted_terms=False,
             is_active=True,
         )
         db.add(user)
         await db.flush()
 
-    # Mark verification as verified
     verification.status = "verified"
     verification.user_id = user.id
     verification.verified_at = now
     await db.commit()
 
-    logger.info(f"Student phone {phone_to_use} verified successfully via WhatsApp.")
+    await _send_whatsapp_confirmation(phone_to_use)
+    logger.info("Student verified via WhatsApp (user_id=%s).", user.id)
     return {"status": "success", "user_id": user.id}
 
 
@@ -195,42 +414,26 @@ async def check_whatsapp_verification(
     data: WhatsAppCheckRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """
-    Step 3: Flutter app polls / checks if verification completed.
-    Returns JWT access token when verified.
-    """
+    """Step 3: Mobile app checks if WhatsApp verification completed and receives a JWT."""
     stmt = select(WhatsAppVerification).where(WhatsAppVerification.session_token == data.session_token)
     result = await db.execute(stmt)
     verification = result.scalar_one_or_none()
 
     if not verification:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session-ka lama helin")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Verification session not found.")
 
     if verification.status == "verified" and verification.user_id:
-        user_stmt = select(User).where(User.id == verification.user_id)
-        user_result = await db.execute(user_stmt)
+        user_result = await db.execute(select(User).where(User.id == verification.user_id))
         user = user_result.scalar_one_or_none()
-
         if user:
             access_token = create_access_token(subject=user.id)
-            user_data = {
-                "id": user.id,
-                "phone": user.phone,
-                "email": user.email,
-                "name": user.name,
-                "curriculum": user.curriculum,
-                "state": user.state,
-                "grade": user.grade,
-                "language": user.language,
-            }
             return WhatsAppCheckResponse(
                 status="verified",
                 verified=True,
                 access_token=access_token,
-                user=user_data,
+                user=UserResponse.model_validate(user),
             )
 
-    # Check if expired
     if datetime.now(UTC) > verification.expires_at:
         verification.status = "expired"
         await db.commit()
@@ -239,9 +442,43 @@ async def check_whatsapp_verification(
     return WhatsAppCheckResponse(status="pending", verified=False)
 
 
+@router.post("/onboarding", response_model=UserResponse)
+async def complete_onboarding(
+    data: OnboardingCompleteRequest,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Saves mandatory curriculum, grade, age, and Terms of Use acceptance."""
+    if not data.accepted_terms:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="You must accept the Terms of Use to complete onboarding.",
+        )
+
+    current_user.curriculum = data.curriculum
+    current_user.state = data.state if data.curriculum == "somalia_federal" else None
+    current_user.grade = data.grade
+    current_user.age = data.age
+    current_user.accepted_terms = True
+    current_user.accepted_terms_at = datetime.now(UTC)
+
+    await db.commit()
+    await db.refresh(current_user)
+    return current_user
+
+
 @router.get("/me", response_model=UserResponse)
 async def get_my_profile(current_user: Annotated[User, Depends(get_current_user)]):
-    """
-    Returns current authenticated student's profile.
-    """
+    """Returns current authenticated student's profile."""
     return current_user
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_my_account(
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Permanently deletes the authenticated student's account (Apple Store requirement)."""
+    await db.delete(current_user)
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -1,0 +1,203 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+class ApiFailure implements Exception {
+  final String message;
+  const ApiFailure(this.message);
+
+  @override
+  String toString() => message;
+}
+
+class WhatsAppSessionData {
+  final String code;
+  final String sessionToken;
+  final String whatsappUrl;
+
+  const WhatsAppSessionData({
+    required this.code,
+    required this.sessionToken,
+    required this.whatsappUrl,
+  });
+}
+
+class AuthResultData {
+  final String accessToken;
+  final bool isNewUser;
+  final String? name;
+  final String? phone;
+  final String? email;
+  final bool acceptedTerms;
+
+  const AuthResultData({
+    required this.accessToken,
+    required this.isNewUser,
+    this.name,
+    this.phone,
+    this.email,
+    required this.acceptedTerms,
+  });
+
+  factory AuthResultData.fromJson(Map<String, dynamic> json) {
+    final user = (json['user'] as Map?)?.cast<String, dynamic>() ?? {};
+    return AuthResultData(
+      accessToken: json['access_token'] as String? ?? '',
+      isNewUser: json['is_new_user'] as bool? ?? false,
+      name: user['name'] as String?,
+      phone: user['phone'] as String?,
+      email: user['email'] as String?,
+      acceptedTerms: user['accepted_terms'] as bool? ?? false,
+    );
+  }
+}
+
+class AuthApiService {
+  AuthApiService._();
+  static final AuthApiService instance = AuthApiService._();
+
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: '',
+  );
+
+  static bool get isConfigured => baseUrl.trim().isNotEmpty;
+
+  static const _tokenKey = 'aqoonle_jwt_token';
+  final FlutterSecureStorage _storage = const FlutterSecureStorage();
+
+  Dio get _dio => Dio(
+        BaseOptions(
+          baseUrl: baseUrl.trim(),
+          connectTimeout: const Duration(seconds: 10),
+          receiveTimeout: const Duration(seconds: 15),
+          headers: const {'Content-Type': 'application/json'},
+        ),
+      );
+
+  Future<void> saveToken(String token) async {
+    await _storage.write(key: _tokenKey, value: token);
+  }
+
+  Future<String?> getToken() => _storage.read(key: _tokenKey);
+
+  Future<void> clearToken() => _storage.delete(key: _tokenKey);
+
+  String _extractError(DioException e) {
+    final data = e.response?.data;
+    if (data is Map && data['detail'] is String) {
+      return data['detail'] as String;
+    }
+    if (e.type == DioExceptionType.connectionTimeout ||
+        e.type == DioExceptionType.connectionError) {
+      return 'Could not reach the server. Check your internet connection.';
+    }
+    return 'Request failed. Please try again.';
+  }
+
+  Future<AuthResultData> signup({
+    required String name,
+    String? phone,
+    String? email,
+    required String password,
+  }) async {
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        '/v1/auth/signup',
+        data: {
+          'name': name,
+          if (phone != null) 'phone': phone,
+          if (email != null) 'email': email,
+          'password': password,
+        },
+      );
+      final auth = AuthResultData.fromJson(res.data!);
+      await saveToken(auth.accessToken);
+      return auth;
+    } on DioException catch (e) {
+      throw ApiFailure(_extractError(e));
+    }
+  }
+
+  Future<AuthResultData> login({
+    String? phone,
+    String? email,
+    required String password,
+  }) async {
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        '/v1/auth/login',
+        data: {
+          if (phone != null) 'phone': phone,
+          if (email != null) 'email': email,
+          'password': password,
+        },
+      );
+      final auth = AuthResultData.fromJson(res.data!);
+      await saveToken(auth.accessToken);
+      return auth;
+    } on DioException catch (e) {
+      throw ApiFailure(_extractError(e));
+    }
+  }
+
+  Future<WhatsAppSessionData> initiateWhatsApp(String phone) async {
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        '/v1/auth/whatsapp/initiate',
+        data: {'phone': phone},
+      );
+      final data = res.data!;
+      return WhatsAppSessionData(
+        code: data['code'] as String,
+        sessionToken: data['session_token'] as String,
+        whatsappUrl: data['whatsapp_url'] as String,
+      );
+    } on DioException catch (e) {
+      throw ApiFailure(_extractError(e));
+    }
+  }
+
+  Future<AuthResultData?> checkWhatsApp(String sessionToken) async {
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        '/v1/auth/whatsapp/check',
+        data: {'session_token': sessionToken},
+      );
+      final data = res.data!;
+      if (data['verified'] == true && data['access_token'] is String) {
+        final auth = AuthResultData.fromJson(data);
+        await saveToken(auth.accessToken);
+        return auth;
+      }
+      return null;
+    } on DioException catch (e) {
+      throw ApiFailure(_extractError(e));
+    }
+  }
+
+  Future<void> completeOnboarding({
+    required String curriculum,
+    String? state,
+    required int grade,
+    required int age,
+  }) async {
+    final token = await getToken();
+    if (token == null || token.isEmpty) return;
+
+    try {
+      await _dio.post<void>(
+        '/v1/auth/onboarding',
+        data: {
+          'curriculum': curriculum,
+          if (curriculum == 'somalia_federal' && state != null) 'state': state,
+          'grade': grade,
+          'age': age,
+          'accepted_terms': true,
+        },
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+    } on DioException catch (e) {
+      throw ApiFailure(_extractError(e));
+    }
+  }
+}
