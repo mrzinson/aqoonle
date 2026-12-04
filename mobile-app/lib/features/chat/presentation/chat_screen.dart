@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/cupertino.dart';
@@ -133,7 +134,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         final idx = _messages.indexWhere((m) => m.id == resendMessageId);
         if (idx != -1) {
           _messages[idx] = _messages[idx].copyWith(
-            sendStatus: MessageSendStatus.sending,
+            sendStatus: MessageSendStatus.sent,
+            clearSendErrorText: true,
           );
         }
       } else {
@@ -143,28 +145,27 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             role: 'user',
             content: text,
             images: images,
-            sendStatus: AuthApiService.isConfigured
-                ? MessageSendStatus.sending
-                : MessageSendStatus.sent,
+            sendStatus: MessageSendStatus.sent,
             createdAt: DateTime.now(),
           ),
         );
       }
-
-      _messages.add(
-        ChatMessageModel(
-          id: aiMsgId,
-          role: 'assistant',
-          content: '',
-          textbooksOnlyApplied: student.textbooksOnly,
-          thinkingPhase: images.isNotEmpty ? 'reading_image' : 'thinking',
-          createdAt: DateTime.now(),
-        ),
-      );
     });
     _scrollToBottom();
 
     if (!AuthApiService.isConfigured) {
+      setState(() {
+        _messages.add(
+          ChatMessageModel(
+            id: aiMsgId,
+            role: 'assistant',
+            content: '',
+            textbooksOnlyApplied: student.textbooksOnly,
+            thinkingPhase: images.isNotEmpty ? 'reading_image' : 'thinking',
+            createdAt: DateTime.now(),
+          ),
+        );
+      });
       await Future.delayed(const Duration(milliseconds: 450));
       if (!mounted) return;
       final replyContent = images.isNotEmpty
@@ -184,7 +185,38 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       return;
     }
 
+    var acknowledgedByServer = false;
     var receivedAnyDelta = false;
+
+    // Only show "Sending..." if upload/connection genuinely takes > 450ms.
+    final slowSendTimer = Timer(const Duration(milliseconds: 450), () {
+      if (!mounted || acknowledgedByServer) return;
+      setState(() {
+        final uIdx = _messages.indexWhere((m) => m.id == userMsgId);
+        if (uIdx != -1) {
+          _messages[uIdx] = _messages[uIdx].copyWith(
+            sendStatus: MessageSendStatus.sending,
+          );
+        }
+      });
+    });
+
+    void ensureAiPlaceholder(String phase) {
+      final aiIdx = _messages.indexWhere((m) => m.id == aiMsgId);
+      if (aiIdx == -1) {
+        _messages.add(
+          ChatMessageModel(
+            id: aiMsgId,
+            role: 'assistant',
+            content: '',
+            textbooksOnlyApplied: student.textbooksOnly,
+            thinkingPhase: phase,
+            createdAt: DateTime.now(),
+          ),
+        );
+      }
+    }
+
     try {
       await for (final event in ChatApiService.instance.streamChat(
         message: text,
@@ -196,24 +228,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         history: historySnapshot,
         images: images,
       )) {
-        if (!mounted) return;
+        if (!mounted) break;
 
         if (event.type == 'status') {
+          acknowledgedByServer = true;
+          slowSendTimer.cancel();
           setState(() {
             final uIdx = _messages.indexWhere((m) => m.id == userMsgId);
             if (uIdx != -1) {
               _messages[uIdx] = _messages[uIdx].copyWith(
                 sendStatus: MessageSendStatus.sent,
+                clearSendErrorText: true,
               );
             }
-            final aiIdx = _messages.indexWhere((m) => m.id == aiMsgId);
-            if (aiIdx != -1 && _messages[aiIdx].content.isEmpty) {
-              _messages[aiIdx] = _messages[aiIdx].copyWith(
-                thinkingPhase: event.phase ?? 'thinking',
-              );
-            }
+            // Start AI 3-dot loader ONLY after user message finished sending.
+            ensureAiPlaceholder(event.phase ?? 'thinking');
           });
+          _scrollToBottom();
         } else if (event.type == 'delta' && (event.text?.isNotEmpty ?? false)) {
+          acknowledgedByServer = true;
+          slowSendTimer.cancel();
           receivedAnyDelta = true;
           setState(() {
             final uIdx = _messages.indexWhere((m) => m.id == userMsgId);
@@ -221,8 +255,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 _messages[uIdx].sendStatus != MessageSendStatus.sent) {
               _messages[uIdx] = _messages[uIdx].copyWith(
                 sendStatus: MessageSendStatus.sent,
+                clearSendErrorText: true,
               );
             }
+            ensureAiPlaceholder('thinking');
             final aiIdx = _messages.indexWhere((m) => m.id == aiMsgId);
             if (aiIdx != -1) {
               _messages[aiIdx] = _messages[aiIdx].copyWith(
@@ -237,16 +273,49 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             _activeBackendThreadId = event.threadId;
           }
         } else if (event.type == 'error') {
-          throw ApiFailure(event.text ?? 'Stream interrupted');
+          throw ApiFailure(event.text ?? 'AI error. Please try again.');
         }
       }
 
+      slowSendTimer.cancel();
       if (!mounted) return;
       setState(() {
         final uIdx = _messages.indexWhere((m) => m.id == userMsgId);
         if (uIdx != -1) {
           _messages[uIdx] = _messages[uIdx].copyWith(
             sendStatus: MessageSendStatus.sent,
+            clearSendErrorText: true,
+          );
+        }
+        if (!receivedAnyDelta) {
+          _messages.removeWhere((m) => m.id == aiMsgId);
+        }
+        _isGenerating = false;
+      });
+    } on NoInternetFailure {
+      slowSendTimer.cancel();
+      if (!mounted) return;
+      setState(() {
+        final uIdx = _messages.indexWhere((m) => m.id == userMsgId);
+        if (uIdx != -1) {
+          _messages[uIdx] = _messages[uIdx].copyWith(
+            sendStatus: MessageSendStatus.failedNoInternet,
+          );
+        }
+        if (!receivedAnyDelta) {
+          _messages.removeWhere((m) => m.id == aiMsgId);
+        }
+        _isGenerating = false;
+      });
+    } on ApiFailure catch (e) {
+      slowSendTimer.cancel();
+      if (!mounted) return;
+      setState(() {
+        final uIdx = _messages.indexWhere((m) => m.id == userMsgId);
+        if (uIdx != -1) {
+          _messages[uIdx] = _messages[uIdx].copyWith(
+            sendStatus: MessageSendStatus.failedError,
+            sendErrorText: e.message,
           );
         }
         if (!receivedAnyDelta) {
@@ -255,12 +324,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         _isGenerating = false;
       });
     } catch (_) {
+      slowSendTimer.cancel();
       if (!mounted) return;
       setState(() {
         final uIdx = _messages.indexWhere((m) => m.id == userMsgId);
         if (uIdx != -1) {
           _messages[uIdx] = _messages[uIdx].copyWith(
-            sendStatus: MessageSendStatus.failedNoInternet,
+            sendStatus: MessageSendStatus.failedError,
+            sendErrorText: 'Could not complete request.',
           );
         }
         if (!receivedAnyDelta) {
@@ -317,8 +388,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                           onSourceTap: _handleSourceTap,
                           onOpenPreferences: _openToggleSheet,
                           onResend: msg.isUser &&
-                                  msg.sendStatus ==
-                                      MessageSendStatus.failedNoInternet
+                                  (msg.sendStatus ==
+                                          MessageSendStatus.failedNoInternet ||
+                                      msg.sendStatus ==
+                                          MessageSendStatus.failedError)
                               ? () => _handleSendMessage(
                                     msg.content,
                                     images: msg.images,

@@ -38,7 +38,7 @@ class Settings(BaseSettings):
 
     # Google Gemini API
     GEMINI_API_KEY: str | None = None
-    GEMINI_CHAT_MODEL: str = "gemini-2.5-flash"
+    GEMINI_CHAT_MODEL: str = "gemini-3.5-flash-lite"
     GEMINI_EMBED_MODEL: str = "text-embedding-004"
 
     # Qdrant Cloud

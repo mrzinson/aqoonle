@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-enum MessageSendStatus { sent, sending, failedNoInternet }
+enum MessageSendStatus { sent, sending, failedNoInternet, failedError }
 
 class BookSource {
   final String bookTitle;
@@ -23,6 +23,7 @@ class ChatMessageModel {
   final bool isInternetFallback;
   final bool textbooksOnlyApplied;
   final MessageSendStatus sendStatus;
+  final String? sendErrorText;
   final String? thinkingPhase; // 'reading_image', 'thinking', or null
   final DateTime createdAt;
 
@@ -35,6 +36,7 @@ class ChatMessageModel {
     this.isInternetFallback = false,
     this.textbooksOnlyApplied = false,
     this.sendStatus = MessageSendStatus.sent,
+    this.sendErrorText,
     this.thinkingPhase,
     required this.createdAt,
   });
@@ -47,6 +49,8 @@ class ChatMessageModel {
     bool? isInternetFallback,
     bool? textbooksOnlyApplied,
     MessageSendStatus? sendStatus,
+    String? sendErrorText,
+    bool clearSendErrorText = false,
     String? thinkingPhase,
     bool clearThinkingPhase = false,
   }) {
@@ -59,6 +63,8 @@ class ChatMessageModel {
       isInternetFallback: isInternetFallback ?? this.isInternetFallback,
       textbooksOnlyApplied: textbooksOnlyApplied ?? this.textbooksOnlyApplied,
       sendStatus: sendStatus ?? this.sendStatus,
+      sendErrorText:
+          clearSendErrorText ? null : (sendErrorText ?? this.sendErrorText),
       thinkingPhase:
           clearThinkingPhase ? null : (thinkingPhase ?? this.thinkingPhase),
       createdAt: createdAt,

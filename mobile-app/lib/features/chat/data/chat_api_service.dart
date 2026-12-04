@@ -7,6 +7,10 @@ import 'package:dio/dio.dart';
 import '../../../../core/network/auth_api_service.dart';
 import '../domain/chat_message.dart';
 
+class NoInternetFailure extends ApiFailure {
+  const NoInternetFailure(super.message);
+}
+
 class ChatStreamEvent {
   final String type; // 'status', 'delta', 'done', 'error'
   final String? text;
@@ -59,23 +63,36 @@ class ChatApiService {
 
     final imagesB64 = images.take(5).map((b) => base64Encode(b)).toList();
 
-    final response = await dio.post<ResponseBody>(
-      '/v1/chat/stream',
-      data: {
-        'message': message,
-        if (threadId != null) 'thread_id': threadId,
-        'curriculum': curriculum,
-        'grade': grade,
-        'subject': subject,
-        'textbooks_only': textbooksOnly,
-        'history': historyPayload,
-        'images_base64': imagesB64,
-      },
-      options: Options(
-        responseType: ResponseType.stream,
-        headers: const {'Accept': 'text/event-stream'},
-      ),
-    );
+    final Response<ResponseBody> response;
+    try {
+      response = await dio.post<ResponseBody>(
+        '/v1/chat/stream',
+        data: {
+          'message': message,
+          if (threadId != null) 'thread_id': threadId,
+          'curriculum': curriculum,
+          'grade': grade,
+          'subject': subject,
+          'textbooks_only': textbooksOnly,
+          'history': historyPayload,
+          'images_base64': imagesB64,
+        },
+        options: Options(
+          responseType: ResponseType.stream,
+          headers: const {'Accept': 'text/event-stream'},
+        ),
+      );
+    } on DioException catch (e) {
+      if (e.type == DioExceptionType.connectionError ||
+          e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.sendTimeout ||
+          e.type == DioExceptionType.receiveTimeout) {
+        throw const NoInternetFailure('No internet connection.');
+      }
+      throw ApiFailure(
+        'Server error (${e.response?.statusCode ?? 'unknown'}). Please try again.',
+      );
+    }
 
     final stream = response.data?.stream;
     if (stream == null) {

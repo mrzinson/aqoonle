@@ -208,21 +208,26 @@ class _ChatMessageItemState extends State<ChatMessageItem> {
                 ],
               ),
             ),
-          if (status == MessageSendStatus.failedNoInternet)
+          if (status == MessageSendStatus.failedNoInternet ||
+              status == MessageSendStatus.failedError)
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.s12, right: 2),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
-                    CupertinoIcons.wifi_slash,
+                  Icon(
+                    status == MessageSendStatus.failedNoInternet
+                        ? CupertinoIcons.wifi_slash
+                        : CupertinoIcons.exclamationmark_circle,
                     size: 13,
                     color: AppColors.destructive,
                   ),
                   const SizedBox(width: 4),
-                  const Text(
-                    'No internet',
-                    style: TextStyle(
+                  Text(
+                    status == MessageSendStatus.failedNoInternet
+                        ? 'No internet'
+                        : (widget.message.sendErrorText ?? 'Failed to send'),
+                    style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                       color: AppColors.destructive,
