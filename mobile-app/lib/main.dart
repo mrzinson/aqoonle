@@ -27,6 +27,7 @@ class AqoonleApp extends ConsumerWidget {
       title: 'Aqoonle',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
+      scrollBehavior: const _NoScrollbarBehavior(),
       routerConfig: appRouter,
       builder: (context, child) {
         final brightness =
@@ -41,5 +42,18 @@ class AqoonleApp extends ConsumerWidget {
         );
       },
     );
+  }
+}
+
+class _NoScrollbarBehavior extends CupertinoScrollBehavior {
+  const _NoScrollbarBehavior();
+
+  @override
+  Widget buildScrollbar(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) {
+    return child;
   }
 }

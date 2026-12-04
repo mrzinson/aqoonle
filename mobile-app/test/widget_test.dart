@@ -103,6 +103,9 @@ void main() {
     expect(find.text('Books'), findsOneWidget);
     expect(find.text('Read'), findsNothing); // Read button removed
     expect(find.text('Aqoonle Curriculum'), findsNothing); // Cover text removed
+    expect(
+        find.byType(RawScrollbar), findsNothing); // Scrollbars hidden globally
+    expect(find.byType(CupertinoScrollbar), findsNothing);
     expect(find.byIcon(CupertinoIcons.arrow_down_circle), findsOneWidget);
 
     // Filter by Grade 5 (1-8 primary) -> shows primary subjects like Science
