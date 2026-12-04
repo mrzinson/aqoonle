@@ -25,6 +25,8 @@ class StudentState {
   final String curriculum; // "somaliland" or "somalia_federal"
   final String? state; // "puntland", "banaadir", etc.
   final int grade; // 1 - 12
+  final int? age;
+  final bool acceptedTerms;
   final String language; // "en" (default) or "so"
   final bool isLoggedIn;
   final bool textbooksOnly;
@@ -48,6 +50,8 @@ class StudentState {
     this.curriculum = "somaliland",
     this.state,
     this.grade = 12,
+    this.age,
+    this.acceptedTerms = false,
     this.language = "en",
     this.isLoggedIn = true,
     this.textbooksOnly = true,
@@ -82,6 +86,8 @@ class StudentState {
     String? curriculum,
     String? state,
     int? grade,
+    int? age,
+    bool? acceptedTerms,
     String? language,
     bool? isLoggedIn,
     bool? textbooksOnly,
@@ -106,6 +112,8 @@ class StudentState {
       curriculum: curriculum ?? this.curriculum,
       state: state ?? this.state,
       grade: grade ?? this.grade,
+      age: age ?? this.age,
+      acceptedTerms: acceptedTerms ?? this.acceptedTerms,
       language: language ?? this.language,
       isLoggedIn: isLoggedIn ?? this.isLoggedIn,
       textbooksOnly: textbooksOnly ?? this.textbooksOnly,
@@ -134,12 +142,24 @@ class StudentNotifier extends StateNotifier<StudentState> {
     String? name,
     String? phone,
     String? email,
+    bool? acceptedTerms,
   }) {
     state = state.copyWith(
       name: (name != null && name.trim().isNotEmpty) ? name.trim() : state.name,
       phone: phone ?? state.phone,
       email: email ?? state.email,
+      acceptedTerms: acceptedTerms ?? state.acceptedTerms,
       isLoggedIn: true,
+    );
+  }
+
+  void completeAgeAndTerms({
+    required int age,
+    required bool acceptedTerms,
+  }) {
+    state = state.copyWith(
+      age: age,
+      acceptedTerms: acceptedTerms,
     );
   }
 

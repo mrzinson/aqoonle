@@ -23,11 +23,20 @@ class _GradeScreenState extends ConsumerState<GradeScreen> {
 
   void _handleStartLearning() {
     ref.read(studentProvider.notifier).setGrade(_selectedGrade);
-    context.go(AppRoutes.chat);
+    final acceptedTerms = ref.read(studentProvider).acceptedTerms;
+    if (!acceptedTerms) {
+      context.push(AppRoutes.onboardingAgeTerms);
+    } else if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go(AppRoutes.chat);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final acceptedTerms =
+        ref.watch(studentProvider.select((s) => s.acceptedTerms));
     return CupertinoPageScaffold(
       backgroundColor: AppColors.background(context),
       child: Stack(
@@ -113,7 +122,7 @@ class _GradeScreenState extends ConsumerState<GradeScreen> {
                   ),
                   const SizedBox(height: AppSpacing.s12),
                   IosPrimaryButton(
-                    label: 'Start Learning',
+                    label: acceptedTerms ? 'Save Grade' : 'Continue',
                     onPressed: _handleStartLearning,
                   ),
                 ],

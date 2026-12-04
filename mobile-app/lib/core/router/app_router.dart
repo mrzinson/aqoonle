@@ -7,6 +7,7 @@ import '../../features/auth/presentation/whatsapp_verify_screen.dart';
 import '../../features/chat/presentation/chat_screen.dart';
 import '../../features/exams/presentation/exams_screen.dart';
 import '../../features/library/presentation/library_screen.dart';
+import '../../features/onboarding/presentation/age_terms_screen.dart';
 import '../../features/onboarding/presentation/curriculum_screen.dart';
 import '../../features/onboarding/presentation/grade_screen.dart';
 import '../../features/onboarding/presentation/onboarding_screen.dart';
@@ -20,6 +21,7 @@ class AppRoutes {
   static const String whatsappVerify = '/whatsapp-verify';
   static const String onboardingCurriculum = '/onboarding/curriculum';
   static const String onboardingGrade = '/onboarding/grade';
+  static const String onboardingAgeTerms = '/onboarding/age-terms';
   static const String chat = '/chat';
   static const String library = '/library';
   static const String exams = '/exams';
@@ -84,6 +86,12 @@ final GoRouter appRouter = GoRouter(
       path: AppRoutes.onboardingGrade,
       pageBuilder: (context, state) => const CupertinoPage(
         child: GradeScreen(),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.onboardingAgeTerms,
+      pageBuilder: (context, state) => const CupertinoPage(
+        child: AgeTermsScreen(),
       ),
     ),
     GoRoute(

@@ -119,7 +119,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('+252'), findsOneWidget);
 
-    // Switch to Log In screen
+    // Switch to Log In screen, verify Phone/Email + Google/WhatsApp, then go back to Sign Up
     final loginLink =
         find.text('Already have an account? Log In', findRichText: true);
     await tester.ensureVisible(loginLink);
@@ -130,16 +130,59 @@ void main() {
     expect(find.text('Continue with Google'), findsOneWidget);
     expect(find.text('Continue with WhatsApp'), findsOneWidget);
 
-    // Log in via Email + Password into Chat
-    await tester.tap(find.text('Email'));
+    final signupLink =
+        find.text("Don't have an account? Sign Up", findRichText: true);
+    await tester.ensureVisible(signupLink);
+    await tester.tap(signupLink);
     await tester.pumpAndSettle();
-    final fields = find.byType(CupertinoTextField);
-    await tester.enterText(fields.at(0), 'student@aqoonle.so');
-    await tester.enterText(fields.at(1), 'secret123');
-    final loginBtn = find.widgetWithText(IosPrimaryButton, 'Log In');
-    await tester.ensureVisible(loginBtn);
-    await tester.tap(loginBtn);
+
+    // Complete Sign Up -> Curriculum -> Grade -> mandatory Age & Terms -> Chat
+    final signupFields = find.byType(CupertinoTextField);
+    await tester.enterText(signupFields.at(0), 'Amina Ali');
+    await tester.enterText(signupFields.at(1), '615551234');
+    await tester.enterText(signupFields.at(2), 'secret123');
+    final signupBtn = find.widgetWithText(IosPrimaryButton, 'Create Account');
+    await tester.ensureVisible(signupBtn);
+    await tester.tap(signupBtn);
     await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+
+    // Curriculum -> Continue
+    expect(find.text('Choose Your Curriculum'), findsOneWidget);
+    await tester.tap(find.widgetWithText(IosPrimaryButton, 'Continue'));
+    await tester.pumpAndSettle();
+
+    // Grade -> Continue (leads to mandatory Age & Terms during signup)
+    expect(find.text('Select Your Class'), findsOneWidget);
+    await tester.tap(find.widgetWithText(IosPrimaryButton, 'Continue'));
+    await tester.pumpAndSettle();
+
+    // Mandatory Age & Terms page
+    expect(find.text('One Last Step'), findsOneWidget);
+    final completeBtn =
+        find.widgetWithText(IosPrimaryButton, 'Complete Sign Up');
+    expect(
+      tester.widget<IosPrimaryButton>(completeBtn).onPressed,
+      isNull,
+    );
+
+    // Enter age only -> still disabled until Terms checkbox is checked
+    await tester.enterText(find.byType(CupertinoTextField), '17');
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<IosPrimaryButton>(completeBtn).onPressed,
+      isNull,
+    );
+
+    // Check Terms of Use checkbox -> Complete Sign Up becomes enabled
+    await tester.tap(find.bySemanticsLabel('Agree to Terms of Use'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<IosPrimaryButton>(completeBtn).onPressed,
+      isNotNull,
+    );
+
+    await tester.tap(completeBtn);
     await tester.pumpAndSettle();
 
     // 1. Open Books from overflow menu

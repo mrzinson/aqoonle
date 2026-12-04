@@ -71,6 +71,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     ref.read(studentProvider.notifier).completeAuth(
           phone: _method == AuthMethod.phone ? '+252 $phoneDigits' : null,
           email: _method == AuthMethod.email ? email : null,
+          acceptedTerms: true,
         );
 
     setState(() => _isSubmitting = false);
@@ -147,6 +148,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (!mounted) return;
     ref.read(studentProvider.notifier).completeAuth(
           email: 'student@gmail.com',
+          acceptedTerms: true,
         );
     setState(() => _isGoogleLoading = false);
     context.go(AppRoutes.chat);

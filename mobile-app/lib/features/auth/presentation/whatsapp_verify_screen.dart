@@ -41,7 +41,10 @@ class _WhatsAppVerifyScreenState extends ConsumerState<WhatsAppVerifyScreen> {
   }
 
   void _onVerifiedSimulated() {
-    ref.read(studentProvider.notifier).completeAuth(phone: widget.phone);
+    ref.read(studentProvider.notifier).completeAuth(
+          phone: widget.phone,
+          acceptedTerms: widget.nextRoute == AppRoutes.chat,
+        );
     context.go(widget.nextRoute);
   }
 

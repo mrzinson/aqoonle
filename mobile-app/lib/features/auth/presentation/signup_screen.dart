@@ -80,6 +80,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
           name: name,
           phone: _method == AuthMethod.phone ? '+252 $phoneDigits' : null,
           email: _method == AuthMethod.email ? email : null,
+          acceptedTerms: false,
         );
 
     setState(() => _isSubmitting = false);
@@ -98,6 +99,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
               ? _nameController.text.trim()
               : 'Student',
           email: 'student@gmail.com',
+          acceptedTerms: false,
         );
     setState(() => _isGoogleLoading = false);
     context.push(AppRoutes.onboardingCurriculum);
