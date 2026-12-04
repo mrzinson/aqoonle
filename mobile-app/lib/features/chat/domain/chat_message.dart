@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+enum MessageSendStatus { sent, sending, failedNoInternet }
+
 class BookSource {
   final String bookTitle;
   final int pageNumber;
@@ -19,6 +21,9 @@ class ChatMessageModel {
   final List<Uint8List> images;
   final List<BookSource> sources;
   final bool isInternetFallback;
+  final bool textbooksOnlyApplied;
+  final MessageSendStatus sendStatus;
+  final String? thinkingPhase; // 'reading_image', 'thinking', or null
   final DateTime createdAt;
 
   const ChatMessageModel({
@@ -28,8 +33,35 @@ class ChatMessageModel {
     this.images = const [],
     this.sources = const [],
     this.isInternetFallback = false,
+    this.textbooksOnlyApplied = false,
+    this.sendStatus = MessageSendStatus.sent,
+    this.thinkingPhase,
     required this.createdAt,
   });
 
   bool get isUser => role == 'user';
+
+  ChatMessageModel copyWith({
+    String? content,
+    List<BookSource>? sources,
+    bool? isInternetFallback,
+    bool? textbooksOnlyApplied,
+    MessageSendStatus? sendStatus,
+    String? thinkingPhase,
+    bool clearThinkingPhase = false,
+  }) {
+    return ChatMessageModel(
+      id: id,
+      role: role,
+      content: content ?? this.content,
+      images: images,
+      sources: sources ?? this.sources,
+      isInternetFallback: isInternetFallback ?? this.isInternetFallback,
+      textbooksOnlyApplied: textbooksOnlyApplied ?? this.textbooksOnlyApplied,
+      sendStatus: sendStatus ?? this.sendStatus,
+      thinkingPhase:
+          clearThinkingPhase ? null : (thinkingPhase ?? this.thinkingPhase),
+      createdAt: createdAt,
+    );
+  }
 }

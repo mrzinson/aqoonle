@@ -54,7 +54,7 @@ class StudentState {
     this.acceptedTerms = false,
     this.language = "en",
     this.isLoggedIn = true,
-    this.textbooksOnly = true,
+    this.textbooksOnly = false,
     this.activeSubject = "All Subjects",
     this.brightnessOverride,
     this.dailyQueriesUsed = 17,

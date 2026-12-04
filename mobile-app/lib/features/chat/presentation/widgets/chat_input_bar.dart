@@ -13,10 +13,12 @@ import '../../../../core/theme/app_typography.dart';
 
 class ChatInputBar extends ConsumerStatefulWidget {
   final void Function(String text, List<Uint8List> images) onSend;
+  final bool isGenerating;
 
   const ChatInputBar({
     super.key,
     required this.onSend,
+    this.isGenerating = false,
   });
 
   @override
@@ -53,6 +55,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
   }
 
   void _handleSend() {
+    if (widget.isGenerating) return;
     final text = _controller.text.trim();
     if (text.isEmpty && _attachedImages.isEmpty) return;
 
@@ -368,27 +371,36 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
                           ),
                         ),
                         const SizedBox(width: AppSpacing.s4),
-                        AnimatedScale(
-                          scale: _canSend ? 1.0 : 0.92,
-                          duration: const Duration(milliseconds: 160),
-                          curve: Curves.easeOut,
-                          child: CupertinoButton(
-                            padding: EdgeInsets.zero,
-                            minimumSize: const Size(38, 38),
-                            borderRadius:
-                                BorderRadius.circular(AppSpacing.radiusPill),
-                            color: _canSend
-                                ? AppColors.primary(context)
-                                : AppColors.separator(context),
-                            onPressed: _canSend ? _handleSend : null,
-                            child: Icon(
-                              CupertinoIcons.arrow_up,
-                              size: 19,
-                              color: _canSend
-                                  ? CupertinoColors.white
-                                  : AppColors.secondaryLabel(context),
-                            ),
-                          ),
+                        Builder(
+                          builder: (context) {
+                            final canTapSend = _canSend && !widget.isGenerating;
+                            return AnimatedScale(
+                              scale: canTapSend ? 1.0 : 0.92,
+                              duration: const Duration(milliseconds: 160),
+                              curve: Curves.easeOut,
+                              child: CupertinoButton(
+                                padding: EdgeInsets.zero,
+                                minimumSize: const Size(38, 38),
+                                borderRadius: BorderRadius.circular(
+                                    AppSpacing.radiusPill),
+                                color: canTapSend
+                                    ? AppColors.primary(context)
+                                    : AppColors.separator(context),
+                                onPressed: canTapSend ? _handleSend : null,
+                                child: widget.isGenerating
+                                    ? const CupertinoActivityIndicator(
+                                        radius: 8,
+                                      )
+                                    : Icon(
+                                        CupertinoIcons.arrow_up,
+                                        size: 19,
+                                        color: canTapSend
+                                            ? CupertinoColors.white
+                                            : AppColors.secondaryLabel(context),
+                                      ),
+                              ),
+                            );
+                          },
                         ),
                       ],
                     ),

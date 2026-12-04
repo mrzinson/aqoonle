@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:aqoonle/features/chat/domain/chat_message.dart';
+import 'package:aqoonle/features/chat/presentation/widgets/chat_input_bar.dart';
 import 'package:aqoonle/features/chat/presentation/widgets/chat_message_item.dart';
 import 'package:aqoonle/main.dart';
 import 'package:aqoonle/shared/widgets/ios_buttons.dart';
@@ -283,5 +284,77 @@ void main() {
       expect(find.byType(Image), findsNWidgets(count));
     }
     expect(find.text('Explain these 5 diagram photos'), findsOneWidget);
+  });
+
+  testWidgets(
+      'ChatMessageItem formats AI headings, Textbooks Only notice, No-internet Resend, and locks Send while generating',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    var resent = false;
+    final failedUserMsg = ChatMessageModel(
+      id: 'u_fail',
+      role: 'user',
+      content: 'Waa maxay physics?',
+      sendStatus: MessageSendStatus.failedNoInternet,
+      createdAt: DateTime(2026, 12, 4),
+    );
+    final aiMsg = ChatMessageModel(
+      id: 'a_ok',
+      role: 'assistant',
+      content:
+          '## Physics\n### Qodobka 1\n- Waa barashada **tamarta** iyo dhaqdhaqaaqa.',
+      textbooksOnlyApplied: true,
+      createdAt: DateTime(2026, 12, 4),
+    );
+
+    var sentWhileGenerating = false;
+    await tester.pumpWidget(
+      ProviderScope(
+        child: CupertinoApp(
+          home: CupertinoPageScaffold(
+            child: Column(
+              children: [
+                Expanded(
+                  child: ListView(
+                    children: [
+                      ChatMessageItem(
+                        message: failedUserMsg,
+                        onResend: () => resent = true,
+                      ),
+                      ChatMessageItem(message: aiMsg),
+                    ],
+                  ),
+                ),
+                ChatInputBar(
+                  isGenerating: true,
+                  onSend: (_, __) => sentWhileGenerating = true,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('No internet'), findsOneWidget);
+    expect(find.text('Resend'), findsOneWidget);
+    await tester.tap(find.text('Resend'));
+    expect(resent, isTrue);
+
+    expect(find.text('Physics'), findsOneWidget);
+    expect(find.text('Qodobka 1'), findsOneWidget);
+    expect(
+      find.text('Textbooks Only is ON — tap the header above to turn it off.'),
+      findsOneWidget,
+    );
+
+    await tester.enterText(find.byType(CupertinoTextField), 'Test lock');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pump();
+    expect(sentWhileGenerating, isFalse);
   });
 }

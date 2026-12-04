@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/cupertino.dart';
@@ -14,12 +16,16 @@ class ChatMessageItem extends StatefulWidget {
   final ChatMessageModel message;
   final Function(BookSource source)? onSourceTap;
   final VoidCallback? onRegenerate;
+  final VoidCallback? onResend;
+  final VoidCallback? onOpenPreferences;
 
   const ChatMessageItem({
     super.key,
     required this.message,
     this.onSourceTap,
     this.onRegenerate,
+    this.onResend,
+    this.onOpenPreferences,
   });
 
   @override
@@ -104,77 +110,168 @@ class _ChatMessageItemState extends State<ChatMessageItem> {
     );
   }
 
-  /// Telegram-style user message bubble (thin 1.5px accent border + tight hairline mosaic).
+  /// Compact half-rounded user message bubble + Sending / No-internet / Resend status.
   Widget _buildUserBubble(BuildContext context) {
     final images = widget.message.images;
     final hasText = widget.message.content.isNotEmpty;
     final hasImages = images.isNotEmpty;
-    final outerRadius = hasImages ? 18.0 : 22.0;
+    final outerRadius = hasImages ? 16.0 : 14.0;
+    final status = widget.message.sendStatus;
 
     return Align(
       alignment: AlignmentDirectional.centerEnd,
-      child: Container(
-        constraints: BoxConstraints(
-          maxWidth:
-              MediaQuery.of(context).size.width * (hasImages ? 0.76 : 0.78),
-        ),
-        margin: const EdgeInsets.only(
-          top: AppSpacing.s8,
-          bottom: AppSpacing.s12,
-          left: 56,
-        ),
-        padding: hasImages
-            ? const EdgeInsets.all(1.5)
-            : const EdgeInsets.symmetric(
-                horizontal: AppSpacing.s16,
-                vertical: 11,
-              ),
-        decoration: BoxDecoration(
-          color: AppColors.primary(context),
-          borderRadius: BorderRadius.circular(outerRadius),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary(context).withValues(alpha: 0.18),
-              blurRadius: 10,
-              offset: const Offset(0, 3),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Container(
+            constraints: BoxConstraints(
+              maxWidth:
+                  MediaQuery.of(context).size.width * (hasImages ? 0.76 : 0.78),
             ),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            if (hasImages)
-              ClipRRect(
-                borderRadius: BorderRadius.vertical(
-                  top: const Radius.circular(16.5),
-                  bottom: Radius.circular(hasText ? 4.0 : 16.5),
-                ),
-                child: _buildTelegramMosaic(context, images),
-              ),
-            if (hasImages && hasText)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-                child: Text(
-                  widget.message.content,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    height: 1.4,
-                    color: CupertinoColors.white,
+            margin: EdgeInsets.only(
+              top: AppSpacing.s4,
+              bottom: status == MessageSendStatus.sent
+                  ? AppSpacing.s12
+                  : AppSpacing.s4,
+              left: 56,
+            ),
+            padding: hasImages
+                ? const EdgeInsets.all(1.5)
+                : const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.s12,
+                    vertical: 8,
                   ),
+            decoration: BoxDecoration(
+              color: AppColors.primary(context),
+              borderRadius: BorderRadius.circular(outerRadius),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.primary(context).withValues(alpha: 0.16),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
                 ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                if (hasImages)
+                  ClipRRect(
+                    borderRadius: BorderRadius.vertical(
+                      top: const Radius.circular(14.5),
+                      bottom: Radius.circular(hasText ? 4.0 : 14.5),
+                    ),
+                    child: _buildTelegramMosaic(context, images),
+                  ),
+                if (hasImages && hasText)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
+                    child: Text(
+                      widget.message.content,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        height: 1.35,
+                        color: CupertinoColors.white,
+                      ),
+                    ),
+                  ),
+                if (!hasImages && hasText)
+                  Text(
+                    widget.message.content,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      height: 1.35,
+                      color: CupertinoColors.white,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (status == MessageSendStatus.sending)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.s8, right: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const CupertinoActivityIndicator(radius: 6),
+                  const SizedBox(width: 6),
+                  Text(
+                    hasImages ? 'Uploading & sending...' : 'Sending...',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.secondaryLabel(context),
+                    ),
+                  ),
+                ],
               ),
-            if (!hasImages && hasText)
-              Text(
-                widget.message.content,
-                style: const TextStyle(
-                  fontSize: 16,
-                  height: 1.4,
-                  color: CupertinoColors.white,
-                ),
+            ),
+          if (status == MessageSendStatus.failedNoInternet)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.s12, right: 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    CupertinoIcons.wifi_slash,
+                    size: 13,
+                    color: AppColors.destructive,
+                  ),
+                  const SizedBox(width: 4),
+                  const Text(
+                    'No internet',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.destructive,
+                    ),
+                  ),
+                  if (widget.onResend != null) ...[
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        widget.onResend!();
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary(context)
+                              .withValues(alpha: 0.14),
+                          borderRadius:
+                              BorderRadius.circular(AppSpacing.radiusPill),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              CupertinoIcons.arrow_clockwise,
+                              size: 11,
+                              color: AppColors.primary(context),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Resend',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primary(context),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
@@ -349,11 +446,12 @@ class _ChatMessageItemState extends State<ChatMessageItem> {
     );
   }
 
-  /// Plain full-width AI response (no header, no box, no internet notice) + Copy/Like/Dislike actions.
+  /// Structured AI response with Telegram-style thinking dissolve + accent Markdown formatting.
   Widget _buildAiText(BuildContext context) {
-    final haloColor = AppColors.chatWallpaper(context);
     final accent = AppColors.primary(context);
     final muted = AppColors.secondaryLabel(context);
+    final isThinking =
+        widget.message.content.isEmpty && widget.message.thinkingPhase != null;
 
     return Container(
       width: double.infinity,
@@ -365,26 +463,33 @@ class _ChatMessageItemState extends State<ChatMessageItem> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            widget.message.content,
-            style: TextStyle(
-              fontSize: 16.5,
-              height: 1.52,
-              color: AppColors.label(context),
-              shadows: [
-                Shadow(
-                  color: haloColor.withValues(alpha: 0.95),
-                  blurRadius: 8,
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 240),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) {
+              return FadeTransition(
+                opacity: animation,
+                child: ScaleTransition(
+                  scale:
+                      Tween<double>(begin: 0.95, end: 1.0).animate(animation),
+                  alignment: AlignmentDirectional.topStart
+                      .resolve(Directionality.of(context)),
+                  child: child,
                 ),
-                Shadow(
-                  color: haloColor.withValues(alpha: 0.85),
-                  blurRadius: 16,
-                ),
-              ],
-            ),
+              );
+            },
+            child: isThinking
+                ? _RotatingThinkingStatus(
+                    key: const ValueKey('thinking_loader'),
+                    phase: widget.message.thinkingPhase ?? 'thinking',
+                  )
+                : _FormattedAiContent(
+                    key: const ValueKey('formatted_ai'),
+                    content: widget.message.content,
+                  ),
           ),
-
-          if (widget.message.sources.isNotEmpty) ...[
+          if (!isThinking && widget.message.sources.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.s12),
             Wrap(
               spacing: AppSpacing.s8,
@@ -425,41 +530,398 @@ class _ChatMessageItemState extends State<ChatMessageItem> {
               }).toList(),
             ),
           ],
+          if (!isThinking && widget.message.textbooksOnlyApplied) ...[
+            const SizedBox(height: AppSpacing.s8),
+            GestureDetector(
+              onTap: widget.onOpenPreferences,
+              child: Text(
+                'Textbooks Only is ON — tap the header above to turn it off.',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontStyle: FontStyle.italic,
+                  color: AppColors.tertiaryLabel(context),
+                ),
+              ),
+            ),
+          ],
+          if (!isThinking && widget.message.content.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.s8),
 
-          const SizedBox(height: AppSpacing.s8),
+            // Copy, Like, Dislike action row
+            Row(
+              children: [
+                _ActionIconButton(
+                  icon: _copied
+                      ? CupertinoIcons.checkmark_alt
+                      : CupertinoIcons.doc_on_doc,
+                  color: _copied ? accent : muted,
+                  semanticLabel: 'Koobiyeey',
+                  onPressed: _handleCopy,
+                ),
+                const SizedBox(width: AppSpacing.s4),
+                _ActionIconButton(
+                  icon: _reaction == 'like'
+                      ? CupertinoIcons.hand_thumbsup_fill
+                      : CupertinoIcons.hand_thumbsup,
+                  color: _reaction == 'like' ? accent : muted,
+                  semanticLabel: 'Waa fiican tahay',
+                  onPressed: _handleLike,
+                ),
+                const SizedBox(width: AppSpacing.s4),
+                _ActionIconButton(
+                  icon: _reaction == 'dislike'
+                      ? CupertinoIcons.hand_thumbsdown_fill
+                      : CupertinoIcons.hand_thumbsdown,
+                  color: _reaction == 'dislike' ? accent : muted,
+                  semanticLabel: 'Ma fiicna',
+                  onPressed: _handleDislike,
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
 
-          // Copy, Like, Dislike action row
-          Row(
-            children: [
-              _ActionIconButton(
-                icon: _copied
-                    ? CupertinoIcons.checkmark_alt
-                    : CupertinoIcons.doc_on_doc,
-                color: _copied ? accent : muted,
-                semanticLabel: 'Koobiyeey',
-                onPressed: _handleCopy,
+/// Animated 3-orbiting-dots thinking / reading-image loader.
+class _RotatingThinkingStatus extends StatefulWidget {
+  final String phase;
+
+  const _RotatingThinkingStatus({
+    super.key,
+    required this.phase,
+  });
+
+  @override
+  State<_RotatingThinkingStatus> createState() =>
+      _RotatingThinkingStatusState();
+}
+
+class _RotatingThinkingStatusState extends State<_RotatingThinkingStatus>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _spinController;
+  Timer? _phraseTimer;
+  int _phraseIndex = 0;
+
+  static const List<String> _thinkingPhrases = [
+    'Thinking...',
+    'Reading your textbooks...',
+    'Checking curriculum notes...',
+    'Preparing a clear explanation...',
+  ];
+
+  static const List<String> _imagePhrases = [
+    'Reading image...',
+    'Analyzing details in your photo...',
+    'Matching with curriculum...',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _spinController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    )..repeat();
+
+    _phraseTimer = Timer.periodic(const Duration(milliseconds: 1600), (_) {
+      if (mounted) {
+        setState(() => _phraseIndex++);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _phraseTimer?.cancel();
+    _spinController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppColors.primary(context);
+    final phrases =
+        widget.phase == 'reading_image' ? _imagePhrases : _thinkingPhrases;
+    final label = phrases[_phraseIndex % phrases.length];
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          RotationTransition(
+            turns: _spinController,
+            child: SizedBox(
+              width: 22,
+              height: 22,
+              child: CustomPaint(
+                painter: _ThreeOrbitDotsPainter(color: accent),
               ),
-              const SizedBox(width: AppSpacing.s4),
-              _ActionIconButton(
-                icon: _reaction == 'like'
-                    ? CupertinoIcons.hand_thumbsup_fill
-                    : CupertinoIcons.hand_thumbsup,
-                color: _reaction == 'like' ? accent : muted,
-                semanticLabel: 'Waa fiican tahay',
-                onPressed: _handleLike,
+            ),
+          ),
+          const SizedBox(width: 10),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            child: Text(
+              label,
+              key: ValueKey(label),
+              style: TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w500,
+                color: AppColors.secondaryLabel(context),
               ),
-              const SizedBox(width: AppSpacing.s4),
-              _ActionIconButton(
-                icon: _reaction == 'dislike'
-                    ? CupertinoIcons.hand_thumbsdown_fill
-                    : CupertinoIcons.hand_thumbsdown,
-                color: _reaction == 'dislike' ? accent : muted,
-                semanticLabel: 'Ma fiicna',
-                onPressed: _handleDislike,
-              ),
-            ],
+            ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ThreeOrbitDotsPainter extends CustomPainter {
+  final Color color;
+
+  _ThreeOrbitDotsPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.width * 0.32;
+    final alphas = [1.0, 0.65, 0.35];
+
+    for (var i = 0; i < 3; i++) {
+      final angle = (i * 2 * math.pi) / 3;
+      final dotCenter = Offset(
+        center.dx + radius * math.cos(angle),
+        center.dy + radius * math.sin(angle),
+      );
+      final paint = Paint()..color = color.withValues(alpha: alphas[i]);
+      canvas.drawCircle(dotCenter, 3.0, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ThreeOrbitDotsPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+/// Renders AI responses cleanly with Headings, Subheadings, Lists, and Accent Highlights.
+class _FormattedAiContent extends StatelessWidget {
+  final String content;
+
+  const _FormattedAiContent({
+    super.key,
+    required this.content,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = content.split('\n');
+    final widgets = <Widget>[];
+    final haloColor = AppColors.chatWallpaper(context);
+    final labelColor = AppColors.label(context);
+    final accent = AppColors.primary(context);
+
+    final shadows = [
+      Shadow(color: haloColor.withValues(alpha: 0.95), blurRadius: 8),
+      Shadow(color: haloColor.withValues(alpha: 0.85), blurRadius: 16),
+    ];
+
+    for (final rawLine in lines) {
+      final trimmed = rawLine.trim();
+      if (trimmed.isEmpty) {
+        widgets.add(const SizedBox(height: 6));
+        continue;
+      }
+
+      // Main Heading (# or ##)
+      if (trimmed.startsWith('## ') || trimmed.startsWith('# ')) {
+        final heading = trimmed.replaceFirst(RegExp(r'^#{1,2}\s+'), '');
+        widgets.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 6, bottom: 4),
+            child: Text(
+              heading,
+              style: TextStyle(
+                fontSize: 18.5,
+                fontWeight: FontWeight.w700,
+                height: 1.3,
+                color: labelColor,
+                shadows: shadows,
+              ),
+            ),
+          ),
+        );
+        continue;
+      }
+
+      // Subheading (###)
+      if (trimmed.startsWith('### ')) {
+        final sub = trimmed.substring(4);
+        widgets.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 6, bottom: 3),
+            child: Text(
+              sub,
+              style: TextStyle(
+                fontSize: 16.5,
+                fontWeight: FontWeight.w700,
+                height: 1.35,
+                color: accent,
+                shadows: shadows,
+              ),
+            ),
+          ),
+        );
+        continue;
+      }
+
+      // Numbered list (1. ...)
+      final numMatch = RegExp(r'^(\d+\.)\s+(.*)$').firstMatch(trimmed);
+      if (numMatch != null) {
+        widgets.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 3, bottom: 3),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 24,
+                  child: Text(
+                    numMatch.group(1)!,
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w700,
+                      height: 1.5,
+                      color: accent,
+                      shadows: shadows,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: _buildRichLine(
+                    numMatch.group(2)!,
+                    labelColor: labelColor,
+                    accent: accent,
+                    shadows: shadows,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        continue;
+      }
+
+      // Bullet list (- ... or * ...)
+      if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+        widgets.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 3, bottom: 3),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 9, right: 9, left: 4),
+                  child: Container(
+                    width: 5.5,
+                    height: 5.5,
+                    decoration: BoxDecoration(
+                      color: accent,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: _buildRichLine(
+                    trimmed.substring(2),
+                    labelColor: labelColor,
+                    accent: accent,
+                    shadows: shadows,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        continue;
+      }
+
+      // Normal paragraph
+      widgets.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 2, bottom: 2),
+          child: _buildRichLine(
+            trimmed,
+            labelColor: labelColor,
+            accent: accent,
+            shadows: shadows,
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: widgets,
+    );
+  }
+
+  Widget _buildRichLine(
+    String line, {
+    required Color labelColor,
+    required Color accent,
+    required List<Shadow> shadows,
+  }) {
+    final spans = <InlineSpan>[];
+    final tokenRegex = RegExp(r'(\*\*[^*]+\*\*|`[^`]+`)');
+    var lastEnd = 0;
+
+    for (final match in tokenRegex.allMatches(line)) {
+      if (match.start > lastEnd) {
+        spans.add(TextSpan(text: line.substring(lastEnd, match.start)));
+      }
+      final raw = match.group(0)!;
+      if (raw.startsWith('**')) {
+        spans.add(
+          TextSpan(
+            text: raw.substring(2, raw.length - 2),
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: accent,
+            ),
+          ),
+        );
+      } else if (raw.startsWith('`')) {
+        spans.add(
+          TextSpan(
+            text: raw.substring(1, raw.length - 1),
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              color: accent,
+            ),
+          ),
+        );
+      }
+      lastEnd = match.end;
+    }
+
+    if (lastEnd < line.length) {
+      spans.add(TextSpan(text: line.substring(lastEnd)));
+    }
+
+    return RichText(
+      text: TextSpan(
+        style: TextStyle(
+          fontSize: 16,
+          height: 1.52,
+          color: labelColor,
+          shadows: shadows,
+        ),
+        children: spans,
       ),
     );
   }

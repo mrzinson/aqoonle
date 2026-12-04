@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/l10n/app_strings.dart';
+import '../../../../core/network/auth_api_service.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/storage/session_provider.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -13,6 +14,7 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../shared/widgets/ios_glass_pill.dart';
 import '../../../../shared/widgets/telegram_wallpaper.dart';
+import '../data/chat_api_service.dart';
 import '../domain/chat_message.dart';
 import 'widgets/chat_input_bar.dart';
 import 'widgets/chat_message_item.dart';
@@ -32,6 +34,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   final List<ChatMessageModel> _messages = [];
   final ScrollController _scrollController = ScrollController();
   late final AnimationController _sidebarController;
+  bool _isGenerating = false;
+  int? _activeBackendThreadId;
 
   @override
   void initState() {
@@ -99,55 +103,172 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   void _handleNewChat() {
+    if (_isGenerating) return;
     setState(() {
       _messages.clear();
+      _activeBackendThreadId = null;
     });
   }
 
-  void _handleSendMessage(
+  Future<void> _handleSendMessage(
     String text, {
     List<Uint8List> images = const [],
-  }) {
+    String? resendMessageId,
+  }) async {
+    if (_isGenerating) return;
     final student = ref.read(studentProvider);
     ref.read(studentProvider.notifier).incrementUsage();
-    final userMessage = ChatMessageModel(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      role: "user",
-      content: text,
-      images: images,
-      createdAt: DateTime.now(),
+
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final userMsgId = resendMessageId ?? nowMs.toString();
+    final aiMsgId = '${nowMs + 1}_ai';
+
+    final historySnapshot = List<ChatMessageModel>.from(
+      _messages.where((m) => m.id != userMsgId),
     );
 
     setState(() {
-      _messages.add(userMessage);
-    });
-    _scrollToBottom();
-
-    Future.delayed(const Duration(milliseconds: 550), () {
-      if (!mounted) return;
-      final replyContent = images.isNotEmpty
-          ? "Waxaan helay ${images.length == 1 ? 'sawirkaaga' : '${images.length} sawir'}! Marka loo eego manhajkaaga:\n\n1. Hubi qeexidda iyo erey-bixinta aasaasiga ah ee casharka.\n2. Raac tusaalayaasha la xiriira mawduuca ku jira sawirka.\n3. Haddii aad u baahan tahay faahfaahin dheeraad ah qayb gaar ah, i weydii."
-          : "Su'aashaadu waxay si toos ah ugu jirtaa buugga manhajkaaga. Qodobka ugu muhiimsan waa in habka loo maro uu ka kooban yahay saddex heer:\n\n1. Qeexidda aasaasiga ah ee mawduuca.\n2. Tusaalayaasha lagu bixiyey casharka.\n3. Xalka iyo natiijada kama dambaysta ah.";
-      setState(() {
+      _isGenerating = true;
+      if (resendMessageId != null) {
+        final idx = _messages.indexWhere((m) => m.id == resendMessageId);
+        if (idx != -1) {
+          _messages[idx] = _messages[idx].copyWith(
+            sendStatus: MessageSendStatus.sending,
+          );
+        }
+      } else {
         _messages.add(
           ChatMessageModel(
-            id: (DateTime.now().millisecondsSinceEpoch + 1).toString(),
-            role: "assistant",
-            content: replyContent,
-            sources: [
-              BookSource(
-                bookTitle:
-                    "${student.activeSubject == 'Dhammaan' ? 'Bayooloji' : student.activeSubject} F${student.grade}",
-                pageNumber: 38,
-              ),
-            ],
-            isInternetFallback: !student.textbooksOnly,
+            id: userMsgId,
+            role: 'user',
+            content: text,
+            images: images,
+            sendStatus: AuthApiService.isConfigured
+                ? MessageSendStatus.sending
+                : MessageSendStatus.sent,
             createdAt: DateTime.now(),
           ),
         );
+      }
+
+      _messages.add(
+        ChatMessageModel(
+          id: aiMsgId,
+          role: 'assistant',
+          content: '',
+          textbooksOnlyApplied: student.textbooksOnly,
+          thinkingPhase: images.isNotEmpty ? 'reading_image' : 'thinking',
+          createdAt: DateTime.now(),
+        ),
+      );
+    });
+    _scrollToBottom();
+
+    if (!AuthApiService.isConfigured) {
+      await Future.delayed(const Duration(milliseconds: 450));
+      if (!mounted) return;
+      final replyContent = images.isNotEmpty
+          ? "### Sawirradaada Waa La Helay\n\n1. Hubi qeexidda iyo erey-bixinta aasaasiga ah ee casharka.\n2. Raac tusaalayaasha la xiriira mawduuca ku jira sawirka.\n3. Haddii aad u baahan tahay faahfaahin dheeraad ah, i weydii!"
+          : "### Sharaxaadda Casharka\n\nSu'aashaadu waxay ku saabsan tahay **manhajkaaga**. Waa kuwan saddexda qodob ee muhiimka ah:\n\n1. **Qeexidda** aasaasiga ah ee mawduuca.\n2. **Tusaalayaasha** lagu bixiyey casharka.\n3. **Xalka** iyo natiijada kama dambaysta ah.";
+      setState(() {
+        final aiIdx = _messages.indexWhere((m) => m.id == aiMsgId);
+        if (aiIdx != -1) {
+          _messages[aiIdx] = _messages[aiIdx].copyWith(
+            content: replyContent,
+            clearThinkingPhase: true,
+          );
+        }
+        _isGenerating = false;
       });
       _scrollToBottom();
-    });
+      return;
+    }
+
+    var receivedAnyDelta = false;
+    try {
+      await for (final event in ChatApiService.instance.streamChat(
+        message: text,
+        threadId: _activeBackendThreadId,
+        curriculum: student.curriculum,
+        grade: student.grade,
+        subject: student.activeSubject,
+        textbooksOnly: student.textbooksOnly,
+        history: historySnapshot,
+        images: images,
+      )) {
+        if (!mounted) return;
+
+        if (event.type == 'status') {
+          setState(() {
+            final uIdx = _messages.indexWhere((m) => m.id == userMsgId);
+            if (uIdx != -1) {
+              _messages[uIdx] = _messages[uIdx].copyWith(
+                sendStatus: MessageSendStatus.sent,
+              );
+            }
+            final aiIdx = _messages.indexWhere((m) => m.id == aiMsgId);
+            if (aiIdx != -1 && _messages[aiIdx].content.isEmpty) {
+              _messages[aiIdx] = _messages[aiIdx].copyWith(
+                thinkingPhase: event.phase ?? 'thinking',
+              );
+            }
+          });
+        } else if (event.type == 'delta' && (event.text?.isNotEmpty ?? false)) {
+          receivedAnyDelta = true;
+          setState(() {
+            final uIdx = _messages.indexWhere((m) => m.id == userMsgId);
+            if (uIdx != -1 &&
+                _messages[uIdx].sendStatus != MessageSendStatus.sent) {
+              _messages[uIdx] = _messages[uIdx].copyWith(
+                sendStatus: MessageSendStatus.sent,
+              );
+            }
+            final aiIdx = _messages.indexWhere((m) => m.id == aiMsgId);
+            if (aiIdx != -1) {
+              _messages[aiIdx] = _messages[aiIdx].copyWith(
+                content: _messages[aiIdx].content + event.text!,
+                clearThinkingPhase: true,
+              );
+            }
+          });
+          _scrollToBottom();
+        } else if (event.type == 'done') {
+          if (event.threadId != null) {
+            _activeBackendThreadId = event.threadId;
+          }
+        } else if (event.type == 'error') {
+          throw ApiFailure(event.text ?? 'Stream interrupted');
+        }
+      }
+
+      if (!mounted) return;
+      setState(() {
+        final uIdx = _messages.indexWhere((m) => m.id == userMsgId);
+        if (uIdx != -1) {
+          _messages[uIdx] = _messages[uIdx].copyWith(
+            sendStatus: MessageSendStatus.sent,
+          );
+        }
+        if (!receivedAnyDelta) {
+          _messages.removeWhere((m) => m.id == aiMsgId);
+        }
+        _isGenerating = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        final uIdx = _messages.indexWhere((m) => m.id == userMsgId);
+        if (uIdx != -1) {
+          _messages[uIdx] = _messages[uIdx].copyWith(
+            sendStatus: MessageSendStatus.failedNoInternet,
+          );
+        }
+        if (!receivedAnyDelta) {
+          _messages.removeWhere((m) => m.id == aiMsgId);
+        }
+        _isGenerating = false;
+      });
+    }
   }
 
   void _handleSourceTap(BookSource source) {
@@ -190,9 +311,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       ),
                       itemCount: _messages.length,
                       itemBuilder: (context, index) {
+                        final msg = _messages[index];
                         return ChatMessageItem(
-                          message: _messages[index],
+                          message: msg,
                           onSourceTap: _handleSourceTap,
+                          onOpenPreferences: _openToggleSheet,
+                          onResend: msg.isUser &&
+                                  msg.sendStatus ==
+                                      MessageSendStatus.failedNoInternet
+                              ? () => _handleSendMessage(
+                                    msg.content,
+                                    images: msg.images,
+                                    resendMessageId: msg.id,
+                                  )
+                              : null,
                         );
                       },
                     ),
@@ -245,6 +377,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               right: 0,
               bottom: 0,
               child: ChatInputBar(
+                isGenerating: _isGenerating,
                 onSend: (text, images) =>
                     _handleSendMessage(text, images: images),
               ),
