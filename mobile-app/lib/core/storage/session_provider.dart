@@ -20,6 +20,7 @@ class ChatThreadSummary {
 
 class StudentState {
   final String? phone;
+  final String? email;
   final String? name;
   final String curriculum; // "somaliland" or "somalia_federal"
   final String? state; // "puntland", "banaadir", etc.
@@ -42,6 +43,7 @@ class StudentState {
 
   const StudentState({
     this.phone,
+    this.email,
     this.name = "Student",
     this.curriculum = "somaliland",
     this.state,
@@ -75,6 +77,7 @@ class StudentState {
 
   StudentState copyWith({
     String? phone,
+    String? email,
     String? name,
     String? curriculum,
     String? state,
@@ -98,6 +101,7 @@ class StudentState {
   }) {
     return StudentState(
       phone: phone ?? this.phone,
+      email: email ?? this.email,
       name: name ?? this.name,
       curriculum: curriculum ?? this.curriculum,
       state: state ?? this.state,
@@ -125,6 +129,19 @@ class StudentState {
 
 class StudentNotifier extends StateNotifier<StudentState> {
   StudentNotifier() : super(const StudentState());
+
+  void completeAuth({
+    String? name,
+    String? phone,
+    String? email,
+  }) {
+    state = state.copyWith(
+      name: (name != null && name.trim().isNotEmpty) ? name.trim() : state.name,
+      phone: phone ?? state.phone,
+      email: email ?? state.email,
+      isLoggedIn: true,
+    );
+  }
 
   void setName(String name) {
     final trimmed = name.trim();

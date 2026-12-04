@@ -2,17 +2,21 @@ import 'package:flutter/cupertino.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/auth/presentation/login_screen.dart';
+import '../../features/auth/presentation/signup_screen.dart';
 import '../../features/auth/presentation/whatsapp_verify_screen.dart';
 import '../../features/chat/presentation/chat_screen.dart';
 import '../../features/exams/presentation/exams_screen.dart';
 import '../../features/library/presentation/library_screen.dart';
 import '../../features/onboarding/presentation/curriculum_screen.dart';
 import '../../features/onboarding/presentation/grade_screen.dart';
+import '../../features/onboarding/presentation/onboarding_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 
 class AppRoutes {
+  static const String onboarding = '/onboarding';
   static const String login = '/login';
+  static const String signup = '/signup';
   static const String whatsappVerify = '/whatsapp-verify';
   static const String onboardingCurriculum = '/onboarding/curriculum';
   static const String onboardingGrade = '/onboarding/grade';
@@ -24,8 +28,14 @@ class AppRoutes {
 }
 
 final GoRouter appRouter = GoRouter(
-  initialLocation: AppRoutes.chat,
+  initialLocation: AppRoutes.onboarding,
   routes: [
+    GoRoute(
+      path: AppRoutes.onboarding,
+      pageBuilder: (context, state) => const CupertinoPage(
+        child: OnboardingScreen(),
+      ),
+    ),
     GoRoute(
       path: AppRoutes.chat,
       pageBuilder: (context, state) => const CupertinoPage(
@@ -39,11 +49,28 @@ final GoRouter appRouter = GoRouter(
       ),
     ),
     GoRoute(
+      path: AppRoutes.signup,
+      pageBuilder: (context, state) => const CupertinoPage(
+        child: SignupScreen(),
+      ),
+    ),
+    GoRoute(
       path: AppRoutes.whatsappVerify,
       pageBuilder: (context, state) {
-        final phone = state.extra as String? ?? '+252610000000';
+        final extra = state.extra;
+        String phone = '+252 61 000 0000';
+        String nextRoute = AppRoutes.onboardingCurriculum;
+        if (extra is String) {
+          phone = extra;
+        } else if (extra is Map<String, dynamic>) {
+          phone = extra['phone'] as String? ?? phone;
+          nextRoute = extra['nextRoute'] as String? ?? nextRoute;
+        }
         return CupertinoPage(
-          child: WhatsAppVerifyScreen(phone: phone),
+          child: WhatsAppVerifyScreen(
+            phone: phone,
+            nextRoute: nextRoute,
+          ),
         );
       },
     ),

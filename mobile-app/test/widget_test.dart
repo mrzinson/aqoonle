@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:aqoonle/features/chat/domain/chat_message.dart';
 import 'package:aqoonle/features/chat/presentation/widgets/chat_message_item.dart';
 import 'package:aqoonle/main.dart';
+import 'package:aqoonle/shared/widgets/ios_buttons.dart';
 
 // Valid 1x1 transparent PNG bytes for testing Image.memory rendering.
 final Uint8List _samplePng = Uint8List.fromList([
@@ -81,7 +82,7 @@ final Uint8List _samplePng = Uint8List.fromList([
 
 void main() {
   testWidgets(
-      'AqoonleApp renders Books (2-line filters, cover cards, Downloaded) and Past Exams (Report, clean cards)',
+      'AqoonleApp renders Onboarding -> Sign Up / Login -> Chat, Books, and Past Exams cleanly',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(375, 812);
     tester.view.devicePixelRatio = 1.0;
@@ -92,6 +93,53 @@ void main() {
         child: AqoonleApp(),
       ),
     );
+    await tester.pumpAndSettle();
+
+    // 0. Onboarding screen
+    expect(find.text('AI Study Tutor'), findsOneWidget);
+    expect(find.text('Offline Book Reader'), findsOneWidget);
+    expect(find.text('National Past Exams'), findsOneWidget);
+    expect(find.text('Get Started'), findsOneWidget);
+
+    // Go to Sign Up
+    await tester.tap(find.text('Get Started'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Create Account'), findsWidgets);
+    expect(find.text('Phone Number'), findsOneWidget);
+    expect(find.text('Email'), findsOneWidget);
+    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('Continue with WhatsApp'), findsOneWidget);
+
+    // Switch between Phone Number and Email on Sign Up
+    await tester.tap(find.text('Email'));
+    await tester.pumpAndSettle();
+    expect(find.text('+252'), findsNothing);
+    await tester.tap(find.text('Phone Number'));
+    await tester.pumpAndSettle();
+    expect(find.text('+252'), findsOneWidget);
+
+    // Switch to Log In screen
+    final loginLink =
+        find.text('Already have an account? Log In', findRichText: true);
+    await tester.ensureVisible(loginLink);
+    await tester.tap(loginLink);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Welcome Back'), findsOneWidget);
+    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('Continue with WhatsApp'), findsOneWidget);
+
+    // Log in via Email + Password into Chat
+    await tester.tap(find.text('Email'));
+    await tester.pumpAndSettle();
+    final fields = find.byType(CupertinoTextField);
+    await tester.enterText(fields.at(0), 'student@aqoonle.so');
+    await tester.enterText(fields.at(1), 'secret123');
+    final loginBtn = find.widgetWithText(IosPrimaryButton, 'Log In');
+    await tester.ensureVisible(loginBtn);
+    await tester.tap(loginBtn);
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
 
     // 1. Open Books from overflow menu

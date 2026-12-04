@@ -125,13 +125,17 @@ class IosSecondaryButton extends StatelessWidget {
                   color: textColor ?? AppColors.label(context), size: 19),
               const SizedBox(width: AppSpacing.s8),
             ],
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                letterSpacing: -0.25,
-                color: textColor ?? AppColors.label(context),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -0.25,
+                  color: textColor ?? AppColors.label(context),
+                ),
               ),
             ),
           ],

@@ -115,7 +115,7 @@ class ProfileScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        student.phone ?? '+252 61 •••••••',
+                        student.phone ?? student.email ?? '+252 61 •••••••',
                         style: AppTypography.footnote(context),
                       ),
                       const SizedBox(height: AppSpacing.s12),

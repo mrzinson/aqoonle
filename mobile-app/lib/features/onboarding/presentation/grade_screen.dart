@@ -43,11 +43,11 @@ class _GradeScreenState extends ConsumerState<GradeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text("Fasalkee dhigataa?",
+                  Text('Select Your Class',
                       style: AppTypography.title1(context)),
                   const SizedBox(height: AppSpacing.s8),
                   Text(
-                    "Dooro fasalka aad hadda ku jirto si AI-gu ugu saleeyo heerkaaga waxbarasho.",
+                    'Choose your current grade or form so Aqoonle tailors textbooks and answers to your level.',
                     style: AppTypography.subhead(context),
                   ),
                   const SizedBox(height: AppSpacing.s24),
@@ -83,7 +83,9 @@ class _GradeScreenState extends ConsumerState<GradeScreen> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Text(
-                                "Fasal $grade",
+                                isSecondary
+                                    ? 'Form ${grade - 8}'
+                                    : 'Grade $grade',
                                 style: TextStyle(
                                   fontSize: 17,
                                   fontWeight: FontWeight.bold,
@@ -94,7 +96,7 @@ class _GradeScreenState extends ConsumerState<GradeScreen> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                isSecondary ? "Form ${grade - 8}" : "Dhexe",
+                                isSecondary ? 'Secondary' : 'Primary',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: isSelected
@@ -111,7 +113,7 @@ class _GradeScreenState extends ConsumerState<GradeScreen> {
                   ),
                   const SizedBox(height: AppSpacing.s12),
                   IosPrimaryButton(
-                    label: "Bilaaw Waxbarashada",
+                    label: 'Start Learning',
                     onPressed: _handleStartLearning,
                   ),
                 ],
@@ -125,10 +127,10 @@ class _GradeScreenState extends ConsumerState<GradeScreen> {
             child: IosFloatingHeader(
               leading: IosGlassCircleButton(
                 icon: CupertinoIcons.back,
-                semanticLabel: 'Dib u noqo',
+                semanticLabel: 'Back',
                 onPressed: () => context.pop(),
               ),
-              title: 'Dooro Fasalkaaga',
+              title: 'Class & Grade',
             ),
           ),
         ],

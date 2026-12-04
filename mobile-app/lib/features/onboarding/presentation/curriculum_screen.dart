@@ -23,12 +23,12 @@ class _CurriculumScreenState extends ConsumerState<CurriculumScreen> {
   String _selectedState = "banaadir";
 
   static const List<Map<String, String>> federalStates = [
-    {"id": "banaadir", "name": "Gobolka Banaadir"},
-    {"id": "puntland", "name": "Dawlad Goboleedka Puntland"},
-    {"id": "galmudug", "name": "Dawlad Goboleedka Galmudug"},
-    {"id": "hirshabelle", "name": "Dawlad Goboleedka Hirshabelle"},
-    {"id": "south_west", "name": "Dawlad Goboleedka Koonfur Galbeed"},
-    {"id": "jubaland", "name": "Dawlad Goboleedka Jubaland"},
+    {"id": "banaadir", "name": "Banaadir Region"},
+    {"id": "puntland", "name": "Puntland State"},
+    {"id": "galmudug", "name": "Galmudug State"},
+    {"id": "hirshabelle", "name": "Hirshabelle State"},
+    {"id": "south_west", "name": "South West State"},
+    {"id": "jubaland", "name": "Jubaland State"},
   ];
 
   void _handleContinue() {
@@ -60,27 +60,27 @@ class _CurriculumScreenState extends ConsumerState<CurriculumScreen> {
                   Expanded(
                     child: ListView(
                       children: [
-                        Text("Xaggee wax ka barataa?",
+                        Text('Choose Your Curriculum',
                             style: AppTypography.title1(context)),
                         const SizedBox(height: AppSpacing.s8),
                         Text(
-                          "Dooro nidaamkaaga waxbarasho si buugaagta iyo imtixaanaadka saxda ah laguugu habeeyo.",
+                          'Select your school curriculum so books, exams, and AI answers match your exact syllabus.',
                           style: AppTypography.subhead(context),
                         ),
                         const SizedBox(height: AppSpacing.s24),
                         _CurriculumCard(
-                          title: "Manhajka Somaliland",
+                          title: 'Somaliland Curriculum',
                           description:
-                              "Buugaagta iyo imtixaanaadka shahaadiga ah ee Wasaaradda Waxbarashada Somaliland.",
+                              'Official textbooks and national exams from the Somaliland Ministry of Education.',
                           isSelected: _selectedCurriculum == "somaliland",
                           onTap: () => setState(
                               () => _selectedCurriculum = "somaliland"),
                         ),
                         const SizedBox(height: AppSpacing.s12),
                         _CurriculumCard(
-                          title: "Manhajka Dawladda Federaalka",
+                          title: 'Somalia Federal Curriculum',
                           description:
-                              "Manhajka midaysan ee Soomaaliya iyo maamul goboleedyada dalka.",
+                              'Unified Somalia Federal curriculum and state-level examination papers.',
                           isSelected: _selectedCurriculum == "somalia_federal",
                           onTap: () => setState(
                               () => _selectedCurriculum = "somalia_federal"),
@@ -88,7 +88,7 @@ class _CurriculumScreenState extends ConsumerState<CurriculumScreen> {
                         if (_selectedCurriculum == "somalia_federal") ...[
                           const SizedBox(height: AppSpacing.s24),
                           IosGroupedSection(
-                            header: 'DOORO MAAMUL GOBOLEEDKA',
+                            header: 'SELECT YOUR STATE',
                             children: federalStates.map((state) {
                               final isCurrent = _selectedState == state["id"];
                               return CupertinoButton(
@@ -130,7 +130,7 @@ class _CurriculumScreenState extends ConsumerState<CurriculumScreen> {
                   ),
                   const SizedBox(height: AppSpacing.s12),
                   IosPrimaryButton(
-                    label: "Sii wad",
+                    label: 'Continue',
                     onPressed: _handleContinue,
                   ),
                 ],
@@ -145,11 +145,11 @@ class _CurriculumScreenState extends ConsumerState<CurriculumScreen> {
               leading: context.canPop()
                   ? IosGlassCircleButton(
                       icon: CupertinoIcons.back,
-                      semanticLabel: 'Dib u noqo',
+                      semanticLabel: 'Back',
                       onPressed: () => context.pop(),
                     )
                   : null,
-              title: 'Dooro Manhajkaaga',
+              title: 'Curriculum',
             ),
           ),
         ],

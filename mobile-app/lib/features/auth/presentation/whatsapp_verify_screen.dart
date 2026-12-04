@@ -1,8 +1,10 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/router/app_router.dart';
+import '../../../../core/storage/session_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -10,22 +12,28 @@ import '../../../../shared/widgets/ios_buttons.dart';
 import '../../../../shared/widgets/ios_glass_pill.dart';
 import '../../../../shared/widgets/ios_grouped_card.dart';
 
-class WhatsAppVerifyScreen extends StatefulWidget {
+class WhatsAppVerifyScreen extends ConsumerStatefulWidget {
   final String phone;
+  final String nextRoute;
 
-  const WhatsAppVerifyScreen({super.key, required this.phone});
+  const WhatsAppVerifyScreen({
+    super.key,
+    required this.phone,
+    this.nextRoute = AppRoutes.onboardingCurriculum,
+  });
 
   @override
-  State<WhatsAppVerifyScreen> createState() => _WhatsAppVerifyScreenState();
+  ConsumerState<WhatsAppVerifyScreen> createState() =>
+      _WhatsAppVerifyScreenState();
 }
 
-class _WhatsAppVerifyScreenState extends State<WhatsAppVerifyScreen> {
-  final String _verificationCode = "A+V924185";
-  final String _botNumber = "252610000000";
+class _WhatsAppVerifyScreenState extends ConsumerState<WhatsAppVerifyScreen> {
+  final String _verificationCode = 'A+V924185';
+  final String _botNumber = '252610000000';
 
   Future<void> _openWhatsApp() async {
     final uri = Uri.parse(
-      "https://wa.me/$_botNumber?text=${Uri.encodeComponent(_verificationCode)}",
+      'https://wa.me/$_botNumber?text=${Uri.encodeComponent(_verificationCode)}',
     );
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -33,7 +41,8 @@ class _WhatsAppVerifyScreenState extends State<WhatsAppVerifyScreen> {
   }
 
   void _onVerifiedSimulated() {
-    context.go(AppRoutes.onboardingCurriculum);
+    ref.read(studentProvider.notifier).completeAuth(phone: widget.phone);
+    context.go(widget.nextRoute);
   }
 
   @override
@@ -45,19 +54,21 @@ class _WhatsAppVerifyScreenState extends State<WhatsAppVerifyScreen> {
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(
-                AppSpacing.s16,
-                72,
-                AppSpacing.s16,
-                AppSpacing.s16,
+                AppSpacing.s20,
+                74,
+                AppSpacing.s20,
+                AppSpacing.s20,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text("Ku xaqiiji 1-Guji",
-                      style: AppTypography.title1(context)),
+                  Text(
+                    'Verify with WhatsApp',
+                    style: AppTypography.title1(context),
+                  ),
                   const SizedBox(height: AppSpacing.s8),
                   Text(
-                    "Waxaan kuugu xaqiijinaynaa lambarkaaga (${widget.phone}) adigoo fariintan hoose u diraya bot-ka rasmiga ah ee Aqoonle.",
+                    'We will verify ${widget.phone} in one tap when you send the code below to the official Aqoonle bot.',
                     style: AppTypography.subhead(context),
                   ),
                   const SizedBox(height: AppSpacing.s32),
@@ -73,7 +84,7 @@ class _WhatsAppVerifyScreenState extends State<WhatsAppVerifyScreen> {
                     child: Column(
                       children: [
                         Text(
-                          "FURAHAA GAARKA AH",
+                          'VERIFICATION CODE',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
@@ -85,7 +96,7 @@ class _WhatsAppVerifyScreenState extends State<WhatsAppVerifyScreen> {
                         Text(
                           _verificationCode,
                           style: TextStyle(
-                            fontSize: 36,
+                            fontSize: 34,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 2.0,
                             color: AppColors.primary(context),
@@ -96,7 +107,7 @@ class _WhatsAppVerifyScreenState extends State<WhatsAppVerifyScreen> {
                   ),
                   const SizedBox(height: AppSpacing.s24),
                   IosPrimaryButton(
-                    label: "Fur WhatsApp & Dir Furaha",
+                    label: 'Open WhatsApp & Send Code',
                     icon: CupertinoIcons.chat_bubble_2_fill,
                     onPressed: _openWhatsApp,
                   ),
@@ -107,14 +118,14 @@ class _WhatsAppVerifyScreenState extends State<WhatsAppVerifyScreen> {
                       const CupertinoActivityIndicator(),
                       const SizedBox(width: AppSpacing.s12),
                       Text(
-                        "Waxaan sugeynaa fariintaada...",
+                        'Waiting for your message...',
                         style: AppTypography.callout(context),
                       ),
                     ],
                   ),
                   const Spacer(),
                   IosSecondaryButton(
-                    label: "U gudub tallaabada xigta (Ansixi)",
+                    label: 'Confirm & Continue',
                     textColor: AppColors.primary(context),
                     onPressed: _onVerifiedSimulated,
                   ),
@@ -129,10 +140,10 @@ class _WhatsAppVerifyScreenState extends State<WhatsAppVerifyScreen> {
             child: IosFloatingHeader(
               leading: IosGlassCircleButton(
                 icon: CupertinoIcons.back,
-                semanticLabel: 'Dib u noqo',
+                semanticLabel: 'Back',
                 onPressed: () => context.pop(),
               ),
-              title: 'Xaqiijinta WhatsApp',
+              title: 'WhatsApp Verification',
             ),
           ),
         ],
