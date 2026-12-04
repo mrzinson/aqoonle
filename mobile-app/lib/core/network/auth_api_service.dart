@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class ApiFailure implements Exception {
@@ -55,19 +56,29 @@ class AuthApiService {
   AuthApiService._();
   static final AuthApiService instance = AuthApiService._();
 
-  static const String baseUrl = String.fromEnvironment(
+  static const String _envBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: '',
   );
 
-  static bool get isConfigured => baseUrl.trim().isNotEmpty;
+  static String get baseUrl {
+    final defined = _envBaseUrl.trim();
+    if (defined.isNotEmpty) return defined;
+    if (kDebugMode && kIsWeb) {
+      final host = Uri.base.host.isNotEmpty ? Uri.base.host : 'localhost';
+      return 'http://$host:8000';
+    }
+    return '';
+  }
+
+  static bool get isConfigured => baseUrl.isNotEmpty;
 
   static const _tokenKey = 'aqoonle_jwt_token';
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
 
   Dio get _dio => Dio(
         BaseOptions(
-          baseUrl: baseUrl.trim(),
+          baseUrl: baseUrl,
           connectTimeout: const Duration(seconds: 10),
           receiveTimeout: const Duration(seconds: 15),
           headers: const {'Content-Type': 'application/json'},
