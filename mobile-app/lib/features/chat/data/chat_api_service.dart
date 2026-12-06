@@ -7,10 +7,9 @@ import 'package:dio/dio.dart';
 import '../../../../core/network/auth_api_service.dart';
 import '../../../../core/storage/session_provider.dart';
 import '../domain/chat_message.dart';
+import 'sse_stream.dart';
 
-class NoInternetFailure extends ApiFailure {
-  const NoInternetFailure(super.message);
-}
+export 'sse_stream.dart' show NoInternetFailure;
 
 class ChatStreamEvent {
   final String type; // 'status', 'delta', 'done', 'error'
@@ -28,9 +27,23 @@ class ChatStreamEvent {
   });
 }
 
+class ChatMessagePage {
+  final List<ChatMessageModel> messages;
+  final bool hasMore;
+  final int? oldestBackendId;
+
+  const ChatMessagePage({
+    required this.messages,
+    required this.hasMore,
+    this.oldestBackendId,
+  });
+}
+
 class ChatApiService {
   ChatApiService._();
   static final ChatApiService instance = ChatApiService._();
+
+  final Map<int, ChatMessagePage> _threadCache = {};
 
   Dio _buildDio(String? token) => Dio(
         BaseOptions(
@@ -56,7 +69,6 @@ class ChatApiService {
     required List<Uint8List> images,
   }) async* {
     final token = await AuthApiService.instance.getToken();
-    final dio = _buildDio(token);
 
     final historyPayload = history
         .where((m) => m.content.trim().isNotEmpty)
@@ -66,41 +78,20 @@ class ChatApiService {
 
     final imagesB64 = images.take(5).map((b) => base64Encode(b)).toList();
 
-    final Response<ResponseBody> response;
-    try {
-      response = await dio.post<ResponseBody>(
-        '/v1/chat/stream',
-        data: {
-          'message': message,
-          if (threadId != null) 'thread_id': threadId,
-          'curriculum': curriculum,
-          'grade': grade,
-          'subject': subject,
-          'textbooks_only': textbooksOnly,
-          'history': historyPayload,
-          'images_base64': imagesB64,
-        },
-        options: Options(
-          responseType: ResponseType.stream,
-          headers: const {'Accept': 'text/event-stream'},
-        ),
-      );
-    } on DioException catch (e) {
-      if (e.type == DioExceptionType.connectionError ||
-          e.type == DioExceptionType.connectionTimeout ||
-          e.type == DioExceptionType.sendTimeout ||
-          e.type == DioExceptionType.receiveTimeout) {
-        throw const NoInternetFailure('No internet connection.');
-      }
-      throw ApiFailure(
-        'Server error (${e.response?.statusCode ?? 'unknown'}). Please try again.',
-      );
-    }
-
-    final stream = response.data?.stream;
-    if (stream == null) {
-      throw const ApiFailure('Empty response stream.');
-    }
+    final stream = postSseStream(
+      url: '${AuthApiService.baseUrl}/v1/chat/stream',
+      token: token,
+      body: {
+        'message': message,
+        if (threadId != null) 'thread_id': threadId,
+        'curriculum': curriculum,
+        'grade': grade,
+        'subject': subject,
+        'textbooks_only': textbooksOnly,
+        'history': historyPayload,
+        'images_base64': imagesB64,
+      },
+    );
 
     var buffer = '';
     var currentEvent = 'message';
@@ -168,7 +159,7 @@ class ChatApiService {
           .map(
             (e) => ChatThreadSummary(
               id: '${e['id']}',
-              title: (e['title'] as String?) ?? 'Study Chat',
+              title: (e['title'] as String?) ?? 'New Chat',
             ),
           )
           .toList();
@@ -177,32 +168,101 @@ class ChatApiService {
     }
   }
 
-  Future<List<ChatMessageModel>> loadThreadMessages(int threadId) async {
+  bool hasCachedThread(int threadId) => _threadCache.containsKey(threadId);
+
+  ChatMessagePage? getCachedThread(int threadId) => _threadCache[threadId];
+
+  void cacheThreadMessages(
+    int threadId,
+    List<ChatMessageModel> messages, {
+    required bool hasMore,
+    int? oldestBackendId,
+  }) {
+    _threadCache[threadId] = ChatMessagePage(
+      messages: List<ChatMessageModel>.unmodifiable(messages),
+      hasMore: hasMore,
+      oldestBackendId: oldestBackendId,
+    );
+  }
+
+  void invalidateThreadCache(int threadId) => _threadCache.remove(threadId);
+
+  void clearCache() => _threadCache.clear();
+
+  Future<ChatMessagePage> loadThreadMessagesPage(
+    int threadId, {
+    int limit = 3,
+    int? beforeId,
+    bool useCache = true,
+  }) async {
+    if (beforeId == null && useCache && _threadCache.containsKey(threadId)) {
+      return _threadCache[threadId]!;
+    }
     final token = await AuthApiService.instance.getToken();
-    if (token == null || token.isEmpty) return const [];
+    if (token == null || token.isEmpty) {
+      return const ChatMessagePage(messages: [], hasMore: false);
+    }
     final dio = _buildDio(token);
     try {
-      final res = await dio.get<List<dynamic>>(
+      final res = await dio.get<Map<String, dynamic>>(
         '/v1/chat/threads/$threadId/messages',
+        queryParameters: {
+          'limit': limit,
+          if (beforeId != null) 'before_id': beforeId,
+        },
       );
-      final list = res.data ?? const [];
-      return list
-          .whereType<Map<String, dynamic>>()
-          .map(
-            (e) => ChatMessageModel(
-              id: 'db_${e['id']}',
-              role: (e['role'] as String?) ?? 'assistant',
-              content: (e['content'] as String?) ?? '',
-              isInternetFallback: (e['is_internet_fallback'] as bool?) ?? false,
-              createdAt: DateTime.tryParse(
-                    (e['created_at'] as String?) ?? '',
-                  ) ??
-                  DateTime.now(),
-            ),
-          )
-          .toList();
+      final data = res.data ?? const <String, dynamic>{};
+      final rawList = (data['messages'] as List<dynamic>?) ?? const [];
+      final hasMore = (data['has_more'] as bool?) ?? false;
+
+      int? oldestId;
+      final parsed = <ChatMessageModel>[];
+      for (final item in rawList) {
+        if (item is! Map<String, dynamic>) continue;
+        final msgId = item['id'] as int?;
+        if (msgId != null && (oldestId == null || msgId < oldestId)) {
+          oldestId = msgId;
+        }
+        parsed.add(
+          ChatMessageModel(
+            id: 'db_${item['id']}',
+            role: (item['role'] as String?) ?? 'assistant',
+            content: (item['content'] as String?) ?? '',
+            isInternetFallback:
+                (item['is_internet_fallback'] as bool?) ?? false,
+            createdAt:
+                DateTime.tryParse((item['created_at'] as String?) ?? '') ??
+                    DateTime.now(),
+          ),
+        );
+      }
+
+      if (beforeId == null) {
+        final page = ChatMessagePage(
+          messages: parsed,
+          hasMore: hasMore,
+          oldestBackendId: oldestId,
+        );
+        _threadCache[threadId] = page;
+        return page;
+      } else {
+        final existing = _threadCache[threadId];
+        if (existing != null) {
+          final merged = [...parsed, ...existing.messages];
+          _threadCache[threadId] = ChatMessagePage(
+            messages: merged,
+            hasMore: hasMore,
+            oldestBackendId: oldestId ?? existing.oldestBackendId,
+          );
+        }
+        return ChatMessagePage(
+          messages: parsed,
+          hasMore: hasMore,
+          oldestBackendId: oldestId,
+        );
+      }
     } catch (_) {
-      return const [];
+      return const ChatMessagePage(messages: [], hasMore: false);
     }
   }
 
@@ -219,11 +279,22 @@ class ChatApiService {
   }
 
   Future<void> deleteThread(int threadId) async {
+    _threadCache.remove(threadId);
     final token = await AuthApiService.instance.getToken();
     if (token == null || token.isEmpty) return;
     final dio = _buildDio(token);
     try {
       await dio.delete<void>('/v1/chat/threads/$threadId');
+    } catch (_) {}
+  }
+
+  Future<void> clearAllThreads() async {
+    _threadCache.clear();
+    final token = await AuthApiService.instance.getToken();
+    if (token == null || token.isEmpty) return;
+    final dio = _buildDio(token);
+    try {
+      await dio.delete<void>('/v1/chat/threads');
     } catch (_) {}
   }
 }

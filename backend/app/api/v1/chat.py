@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import desc, select
+from sqlalchemy import delete, desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.auth import get_current_user
@@ -15,6 +15,7 @@ from app.db.models.chat import ChatMessage, ChatThread
 from app.db.models.user import User
 from app.db.session import async_session_factory, get_db
 from app.schemas.chat import (
+    ChatMessagePageResponse,
     ChatMessageResponse,
     ChatStreamRequest,
     ThreadRenameRequest,
@@ -25,6 +26,7 @@ from app.services.gemini_service import (
     generate_thread_title,
     stream_gemini_chat,
 )
+from app.services.greeting_detector import derive_temporary_title, is_greeting_only
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/chat", tags=["AI Study Chat"])
@@ -74,14 +76,15 @@ async def list_threads(
     return list(res.scalars().all())
 
 
-@router.get("/threads/{thread_id}/messages", response_model=list[ChatMessageResponse])
+@router.get("/threads/{thread_id}/messages", response_model=ChatMessagePageResponse)
 async def list_thread_messages(
     thread_id: int,
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
-    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    limit: Annotated[int, Query(ge=1, le=50)] = 3,
+    before_id: Annotated[int | None, Query(ge=1)] = None,
 ):
-    """Loads messages for a single thread owned by the student."""
+    """Loads paginated messages (latest first, returned oldest -> newest) for a thread."""
     thread_res = await db.execute(
         select(ChatThread).where(
             ChatThread.id == thread_id,
@@ -92,14 +95,19 @@ async def list_thread_messages(
     if not thread:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chat thread not found.")
 
-    msg_stmt = (
-        select(ChatMessage)
-        .where(ChatMessage.thread_id == thread.id)
-        .order_by(ChatMessage.created_at)
-        .limit(limit)
-    )
+    msg_stmt = select(ChatMessage).where(ChatMessage.thread_id == thread.id)
+    if before_id is not None:
+        msg_stmt = msg_stmt.where(ChatMessage.id < before_id)
+    msg_stmt = msg_stmt.order_by(desc(ChatMessage.id)).limit(limit + 1)
+
     res = await db.execute(msg_stmt)
-    return list(res.scalars().all())
+    rows = list(res.scalars().all())
+    has_more = len(rows) > limit
+    page_rows = list(reversed(rows[:limit]))
+    return ChatMessagePageResponse(
+        messages=[ChatMessageResponse.model_validate(m) for m in page_rows],
+        has_more=has_more,
+    )
 
 
 @router.patch("/threads/{thread_id}", response_model=ThreadSummaryResponse)
@@ -119,10 +127,22 @@ async def rename_thread(
     if not thread:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chat thread not found.")
     thread.title = data.title.strip()
+    thread.title_locked = True
     thread.updated_at = datetime.now(UTC)
     await db.commit()
     await db.refresh(thread)
     return thread
+
+
+@router.delete("/threads", status_code=status.HTTP_204_NO_CONTENT)
+async def clear_all_threads(
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Permanently deletes all chat threads and messages for the authenticated student."""
+    await db.execute(delete(ChatThread).where(ChatThread.user_id == current_user.id))
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.delete("/threads/{thread_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -186,10 +206,11 @@ async def stream_chat(
 
         thread_id: int | None = data.thread_id
         thread_title: str | None = None
-        is_new_thread = False
+        should_generate_final_title = False
         student_name: str | None = None
         curriculum = data.curriculum
         grade = data.grade
+        greeting_only = (not data.images_base64) and is_greeting_only(data.message)
 
         if user_id is not None and async_session_factory is not None:
             try:
@@ -214,14 +235,29 @@ async def stream_chat(
                             thread = t_res.scalar_one_or_none()
 
                         if thread is None:
-                            is_new_thread = True
-                            title_src = data.message.strip() or "Image Study Question"
                             thread = ChatThread(
                                 user_id=current_user.id,
-                                title=title_src[:64],
+                                title="New Chat",
+                                title_locked=False,
+                                meaningful_user_count=0,
                             )
                             db.add(thread)
                             await db.flush()
+
+                        if not thread.title_locked:
+                            if greeting_only:
+                                if thread.meaningful_user_count == 0 and thread.title == "New Chat":
+                                    thread.title = "Salaan"
+                            else:
+                                thread.meaningful_user_count += 1
+                                if thread.title in ("New Chat", "Salaan"):
+                                    thread.title = (
+                                        derive_temporary_title(data.message)
+                                        if data.message.strip()
+                                        else "Image Study Question"
+                                    )
+                                if thread.meaningful_user_count >= 2:
+                                    should_generate_final_title = True
 
                         thread_id = thread.id
                         thread_title = thread.title
@@ -264,9 +300,6 @@ async def stream_chat(
         full_text = "".join(collected_chunks).strip()
         if thread_id is not None and full_text and async_session_factory is not None:
             try:
-                if is_new_thread:
-                    thread_title = await generate_thread_title(data.message, full_text)
-
                 async with async_session_factory() as db:
                     ai_msg = ChatMessage(
                         thread_id=thread_id,
@@ -279,8 +312,25 @@ async def stream_chat(
                     t_res = await db.execute(select(ChatThread).where(ChatThread.id == thread_id))
                     thread = t_res.scalar_one_or_none()
                     if thread is not None:
-                        if thread_title:
-                            thread.title = thread_title
+                        if should_generate_final_title and not thread.title_locked:
+                            u_res = await db.execute(
+                                select(ChatMessage.content)
+                                .where(
+                                    ChatMessage.thread_id == thread_id,
+                                    ChatMessage.role == "user",
+                                )
+                                .order_by(ChatMessage.id)
+                                .limit(5)
+                            )
+                            meaningful_msgs = [
+                                c for c in u_res.scalars().all() if not is_greeting_only(c)
+                            ]
+                            combined_context = " | ".join(meaningful_msgs[:3]) or data.message
+                            generated = await generate_thread_title(combined_context, full_text)
+                            if generated:
+                                thread.title = generated
+                                thread.title_locked = True
+                        thread_title = thread.title
                         thread.updated_at = datetime.now(UTC)
                     await db.commit()
             except Exception as exc:

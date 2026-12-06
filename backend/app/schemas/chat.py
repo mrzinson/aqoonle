@@ -40,3 +40,8 @@ class ChatMessageResponse(BaseModel):
     sources: list[dict] | None = None
     is_internet_fallback: bool = False
     created_at: datetime
+
+
+class ChatMessagePageResponse(BaseModel):
+    messages: list[ChatMessageResponse]
+    has_more: bool = False

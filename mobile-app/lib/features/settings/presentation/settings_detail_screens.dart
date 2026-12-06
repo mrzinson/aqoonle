@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/network/auth_api_service.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/storage/session_provider.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -14,6 +15,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../shared/widgets/ios_buttons.dart';
 import '../../../../shared/widgets/ios_glass_pill.dart';
 import '../../../../shared/widgets/ios_grouped_card.dart';
+import '../../chat/data/chat_api_service.dart';
 
 /// Shared scaffold wrapper for Settings sub-pages using Aqoonle's floating iOS header.
 class _SettingsSubScaffold extends StatelessWidget {
@@ -536,6 +538,10 @@ class HistoryDataScreen extends ConsumerWidget {
                         child: const Text('Clear All'),
                         onPressed: () {
                           notifier.clearAllThreads();
+                          ChatApiService.instance.clearCache();
+                          if (AuthApiService.isConfigured) {
+                            ChatApiService.instance.clearAllThreads();
+                          }
                           Navigator.of(ctx).pop();
                         },
                       ),

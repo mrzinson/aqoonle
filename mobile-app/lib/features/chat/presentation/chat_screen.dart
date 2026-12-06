@@ -36,6 +36,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   final ScrollController _scrollController = ScrollController();
   late final AnimationController _sidebarController;
   bool _isGenerating = false;
+  bool _isLoadingThread = false;
+  bool _isLoadingOlder = false;
+  bool _hasMoreOlder = false;
+  int? _oldestBackendId;
   int? _activeBackendThreadId;
   Timer? _revealTimer;
 
@@ -46,6 +50,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       vsync: this,
       duration: const Duration(milliseconds: 260),
     );
+    _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadThreadsFromServer();
     });
@@ -54,9 +59,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   @override
   void dispose() {
     _revealTimer?.cancel();
+    _scrollController.removeListener(_onScroll);
     _sidebarController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    if (_scrollController.position.pixels <= 60 &&
+        _hasMoreOlder &&
+        !_isLoadingOlder &&
+        !_isLoadingThread &&
+        _activeBackendThreadId != null) {
+      _loadOlderMessages();
+    }
   }
 
   Future<void> _loadThreadsFromServer() async {
@@ -72,20 +89,92 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     ref.read(studentProvider.notifier).selectThread(thread.id);
     if (parsedId == null) return;
     _revealTimer?.cancel();
+
+    final cached = ChatApiService.instance.getCachedThread(parsedId);
+    if (cached != null) {
+      setState(() {
+        _activeBackendThreadId = parsedId;
+        _isGenerating = false;
+        _isLoadingThread = false;
+        _isLoadingOlder = false;
+        _hasMoreOlder = cached.hasMore;
+        _oldestBackendId = cached.oldestBackendId;
+        _messages
+          ..clear()
+          ..addAll(cached.messages);
+      });
+      _scrollToBottom();
+      return;
+    }
+
     setState(() {
       _activeBackendThreadId = parsedId;
       _isGenerating = false;
+      _isLoadingThread = true;
+      _isLoadingOlder = false;
+      _hasMoreOlder = false;
+      _oldestBackendId = null;
       _messages.clear();
     });
-    if (!AuthApiService.isConfigured) return;
-    final loaded = await ChatApiService.instance.loadThreadMessages(parsedId);
+    if (!AuthApiService.isConfigured) {
+      setState(() => _isLoadingThread = false);
+      return;
+    }
+    final page = await ChatApiService.instance.loadThreadMessagesPage(
+      parsedId,
+      limit: 3,
+    );
     if (!mounted || _activeBackendThreadId != parsedId) return;
     setState(() {
+      _isLoadingThread = false;
+      _hasMoreOlder = page.hasMore;
+      _oldestBackendId = page.oldestBackendId;
       _messages
         ..clear()
-        ..addAll(loaded);
+        ..addAll(page.messages);
     });
     _scrollToBottom();
+  }
+
+  Future<void> _loadOlderMessages() async {
+    final threadId = _activeBackendThreadId;
+    final beforeId = _oldestBackendId;
+    if (threadId == null || beforeId == null || _isLoadingOlder) return;
+    setState(() => _isLoadingOlder = true);
+
+    final oldMaxExtent = _scrollController.hasClients
+        ? _scrollController.position.maxScrollExtent
+        : 0.0;
+    final oldPixels =
+        _scrollController.hasClients ? _scrollController.position.pixels : 0.0;
+
+    final page = await ChatApiService.instance.loadThreadMessagesPage(
+      threadId,
+      limit: 4,
+      beforeId: beforeId,
+      useCache: false,
+    );
+    if (!mounted || _activeBackendThreadId != threadId) return;
+
+    setState(() {
+      _isLoadingOlder = false;
+      _hasMoreOlder = page.hasMore;
+      if (page.oldestBackendId != null) {
+        _oldestBackendId = page.oldestBackendId;
+      }
+      if (page.messages.isNotEmpty) {
+        _messages.insertAll(0, page.messages);
+      }
+    });
+
+    if (page.messages.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_scrollController.hasClients) return;
+        final newMaxExtent = _scrollController.position.maxScrollExtent;
+        final delta = (newMaxExtent - oldMaxExtent).clamp(0.0, double.infinity);
+        _scrollController.jumpTo(oldPixels + delta);
+      });
+    }
   }
 
   double _sidebarWidth(BuildContext context) {
@@ -139,9 +228,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   void _handleNewChat() {
     if (_isGenerating) return;
+    _revealTimer?.cancel();
+    ref.read(studentProvider.notifier).selectThread('');
     setState(() {
       _messages.clear();
       _activeBackendThreadId = null;
+      _isLoadingThread = false;
+      _isLoadingOlder = false;
+      _hasMoreOlder = false;
+      _oldestBackendId = null;
     });
   }
 
@@ -256,7 +351,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
     void startRevealPump() {
       if (_revealTimer != null && _revealTimer!.isActive) return;
-      _revealTimer = Timer.periodic(const Duration(milliseconds: 18), (timer) {
+      _revealTimer = Timer.periodic(const Duration(milliseconds: 12), (timer) {
         if (!mounted) {
           timer.cancel();
           return;
@@ -268,9 +363,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           }
           return;
         }
-        final takeCount = pendingReveal.length > 60
-            ? 24
-            : (pendingReveal.length > 18 ? 10 : 4);
+        final takeCount = (pendingReveal.length ~/ 6).clamp(8, 36);
         final chunk = pendingReveal.substring(
             0, takeCount.clamp(1, pendingReveal.length));
         pendingReveal = pendingReveal.substring(chunk.length);
@@ -358,6 +451,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     : fallbackTitle,
               ),
             );
+        ChatApiService.instance.invalidateThreadCache(_activeBackendThreadId!);
       }
 
       setState(() {
@@ -448,45 +542,89 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         child: Stack(
           children: [
             TelegramWallpaper(
-              child: _messages.isEmpty
-                  ? _NewChatWelcomeView(
-                      studentName: student.name ?? 'Student',
-                      curriculumLabel: student.curriculum == 'somaliland'
-                          ? 'Somaliland'
-                          : 'Somalia Federal',
-                      grade: student.grade,
-                      strings: strings,
-                      onPromptTap: _handleSendMessage,
-                    )
-                  : ListView.builder(
-                      controller: _scrollController,
-                      padding: EdgeInsets.fromLTRB(
-                        AppSpacing.s16,
-                        topPadding,
-                        AppSpacing.s16,
-                        104,
-                      ),
-                      itemCount: _messages.length,
-                      itemBuilder: (context, index) {
-                        final msg = _messages[index];
-                        return ChatMessageItem(
-                          message: msg,
-                          onSourceTap: _handleSourceTap,
-                          onOpenPreferences: _openToggleSheet,
-                          onResend: msg.isUser &&
-                                  (msg.sendStatus ==
-                                          MessageSendStatus.failedNoInternet ||
-                                      msg.sendStatus ==
-                                          MessageSendStatus.failedError)
-                              ? () => _handleSendMessage(
-                                    msg.content,
-                                    images: msg.images,
-                                    resendMessageId: msg.id,
-                                  )
-                              : null,
-                        );
-                      },
-                    ),
+              child: _isLoadingThread && _messages.isEmpty
+                  ? _ChatHistorySkeleton(topPadding: topPadding)
+                  : _messages.isEmpty
+                      ? _NewChatWelcomeView(
+                          studentName: student.name ?? 'Student',
+                          curriculumLabel: student.curriculum == 'somaliland'
+                              ? 'Somaliland'
+                              : 'Somalia Federal',
+                          grade: student.grade,
+                          strings: strings,
+                          onPromptTap: _handleSendMessage,
+                        )
+                      : ListView.builder(
+                          controller: _scrollController,
+                          padding: EdgeInsets.fromLTRB(
+                            AppSpacing.s16,
+                            topPadding,
+                            AppSpacing.s16,
+                            104,
+                          ),
+                          itemCount:
+                              _messages.length + (_isLoadingOlder ? 1 : 0),
+                          itemBuilder: (context, index) {
+                            if (_isLoadingOlder && index == 0) {
+                              return Padding(
+                                padding: const EdgeInsets.only(
+                                    bottom: AppSpacing.s12),
+                                child: Center(
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 6,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.glassFill(context),
+                                      borderRadius: BorderRadius.circular(
+                                          AppSpacing.radiusPill),
+                                      border: Border.all(
+                                        color: AppColors.glassBorder(context),
+                                        width: 0.6,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const CupertinoActivityIndicator(
+                                            radius: 7),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          'Soo dejinaya fariimihii hore...',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: AppColors.secondaryLabel(
+                                                context),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }
+                            final msgIdx = _isLoadingOlder ? index - 1 : index;
+                            final msg = _messages[msgIdx];
+                            return ChatMessageItem(
+                              message: msg,
+                              onSourceTap: _handleSourceTap,
+                              onOpenPreferences: _openToggleSheet,
+                              onResend: msg.isUser &&
+                                      (msg.sendStatus ==
+                                              MessageSendStatus
+                                                  .failedNoInternet ||
+                                          msg.sendStatus ==
+                                              MessageSendStatus.failedError)
+                                  ? () => _handleSendMessage(
+                                        msg.content,
+                                        images: msg.images,
+                                        resendMessageId: msg.id,
+                                      )
+                                  : null,
+                            );
+                          },
+                        ),
             ),
 
             // Floating iOS Liquid-Glass Telegram-style Header
@@ -815,6 +953,124 @@ class _TelegramBrandPill extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Pulsing iOS-style skeleton shown while loading the latest messages of a chat.
+class _ChatHistorySkeleton extends StatefulWidget {
+  final double topPadding;
+
+  const _ChatHistorySkeleton({required this.topPadding});
+
+  @override
+  State<_ChatHistorySkeleton> createState() => _ChatHistorySkeletonState();
+}
+
+class _ChatHistorySkeletonState extends State<_ChatHistorySkeleton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulse = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 950),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = AppColors.isDark(context);
+    return AnimatedBuilder(
+      animation: _pulse,
+      builder: (context, _) {
+        final alpha = 0.08 + (_pulse.value * 0.10);
+        final bone = (isDark ? CupertinoColors.white : CupertinoColors.black)
+            .withValues(alpha: alpha);
+        return ListView(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.s16,
+            widget.topPadding + 8,
+            AppSpacing.s16,
+            104,
+          ),
+          children: [
+            // User bubble skeleton
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Container(
+                width: 170,
+                height: 36,
+                margin: const EdgeInsets.only(bottom: AppSpacing.s16),
+                decoration: BoxDecoration(
+                  color: AppColors.primary(context).withValues(alpha: 0.22),
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(14),
+                    topRight: Radius.circular(14),
+                    bottomLeft: Radius.circular(14),
+                    bottomRight: Radius.circular(4),
+                  ),
+                ),
+              ),
+            ),
+            // AI multi-line skeleton
+            _boneBar(bone, widthFactor: 0.52, height: 16),
+            const SizedBox(height: 10),
+            _boneBar(bone, widthFactor: 0.92, height: 13),
+            const SizedBox(height: 8),
+            _boneBar(bone, widthFactor: 0.84, height: 13),
+            const SizedBox(height: 8),
+            _boneBar(bone, widthFactor: 0.65, height: 13),
+            const SizedBox(height: AppSpacing.s24),
+            // Second user bubble skeleton
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Container(
+                width: 210,
+                height: 36,
+                margin: const EdgeInsets.only(bottom: AppSpacing.s16),
+                decoration: BoxDecoration(
+                  color: AppColors.primary(context).withValues(alpha: 0.22),
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(14),
+                    topRight: Radius.circular(14),
+                    bottomLeft: Radius.circular(14),
+                    bottomRight: Radius.circular(4),
+                  ),
+                ),
+              ),
+            ),
+            _boneBar(bone, widthFactor: 0.45, height: 16),
+            const SizedBox(height: 10),
+            _boneBar(bone, widthFactor: 0.88, height: 13),
+            const SizedBox(height: 8),
+            _boneBar(bone, widthFactor: 0.72, height: 13),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _boneBar(Color color,
+      {required double widthFactor, required double height}) {
+    return FractionallySizedBox(
+      alignment: AlignmentDirectional.centerStart,
+      widthFactor: widthFactor,
+      child: Container(
+        height: height,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(8),
         ),
       ),
     );

@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from app.db.session import get_db
 from app.main import app
 from app.services.gemini_service import build_system_instruction
+from app.services.greeting_detector import derive_temporary_title, is_greeting_only
 
 
 class _DummySession:
@@ -55,6 +56,20 @@ class ChatApiTests(unittest.TestCase):
         self.assertIn("event: delta", res.text)
         self.assertIn("event: done", res.text)
         self.assertIn("tamarta", res.text)
+
+    def test_greeting_detection_and_temp_title(self):
+        for g in ("Hi", "Hello!", "Asc", "Asalaamu Calaykum", "Wcs", "Subax wanaagsan", "السلام عليكم", "مرحبا"):
+            self.assertTrue(is_greeting_only(g), f"Expected greeting-only for: {g}")
+
+        for q in (
+            "Asc sidee wadnuhu dhiigga u wareejiyaa?",
+            "Hi, explain Newton's laws",
+            "Waa maxay physics?",
+            "Hello! Solve 2x + 5 = 15",
+        ):
+            self.assertFalse(is_greeting_only(q), f"Expected non-greeting for: {q}")
+
+        self.assertEqual(derive_temporary_title("Waa maxay physics?"), "Waa maxay physics?")
 
 
 if __name__ == "__main__":
