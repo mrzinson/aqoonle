@@ -65,7 +65,9 @@ class AuthApiService {
     final defined = _envBaseUrl.trim();
     if (defined.isNotEmpty) return defined;
     if (kDebugMode && kIsWeb) {
-      final host = Uri.base.host.isNotEmpty ? Uri.base.host : 'localhost';
+      final rawHost = Uri.base.host;
+      final host =
+          (rawHost.isEmpty || rawHost == 'localhost') ? '127.0.0.1' : rawHost;
       return 'http://$host:8000';
     }
     return '';
@@ -79,8 +81,8 @@ class AuthApiService {
   Dio get _dio => Dio(
         BaseOptions(
           baseUrl: baseUrl,
-          connectTimeout: const Duration(seconds: 10),
-          receiveTimeout: const Duration(seconds: 15),
+          connectTimeout: const Duration(seconds: 15),
+          receiveTimeout: const Duration(seconds: 30),
           headers: const {'Content-Type': 'application/json'},
         ),
       );
