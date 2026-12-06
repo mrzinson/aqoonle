@@ -37,6 +37,7 @@ class ChatMessage(Base):
     thread_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("chat_threads.id", ondelete="CASCADE"), index=True, nullable=False)
     role: Mapped[str] = mapped_column(String(20), nullable=False)  # "user", "assistant"
     content: Mapped[str] = mapped_column(Text, nullable=False)
+    attachments: Mapped[Any | None] = mapped_column(JSON, nullable=True)
     sources: Mapped[Any | None] = mapped_column(JSON, nullable=True)  # [{"book_id": 1, "title": "Biology G9", "page_number": 45}]
     is_internet_fallback: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     

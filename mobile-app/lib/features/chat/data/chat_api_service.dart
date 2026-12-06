@@ -223,11 +223,22 @@ class ChatApiService {
         if (msgId != null && (oldestId == null || msgId < oldestId)) {
           oldestId = msgId;
         }
+        final rawAttachments =
+            (item['attachments'] as List<dynamic>?) ?? const [];
+        final decodedImages = <Uint8List>[];
+        for (final att in rawAttachments) {
+          if (att is String && att.isNotEmpty) {
+            try {
+              decodedImages.add(base64Decode(att));
+            } catch (_) {}
+          }
+        }
         parsed.add(
           ChatMessageModel(
             id: 'db_${item['id']}',
             role: (item['role'] as String?) ?? 'assistant',
             content: (item['content'] as String?) ?? '',
+            images: decodedImages,
             isInternetFallback:
                 (item['is_internet_fallback'] as bool?) ?? false,
             createdAt:

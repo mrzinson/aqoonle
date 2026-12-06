@@ -262,11 +262,16 @@ async def stream_chat(
                         thread_id = thread.id
                         thread_title = thread.title
 
+                        cleaned_images = [
+                            img.split(",", 1)[-1].strip()
+                            for img in data.images_base64[:5]
+                            if img and img.strip()
+                        ]
                         user_msg = ChatMessage(
                             thread_id=thread.id,
                             role="user",
-                            content=data.message.strip()
-                            or f"[{len(data.images_base64)} image(s) attached]",
+                            content=data.message.strip(),
+                            attachments=cleaned_images or None,
                         )
                         db.add(user_msg)
                         thread.updated_at = datetime.now(UTC)

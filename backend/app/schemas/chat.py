@@ -37,6 +37,7 @@ class ChatMessageResponse(BaseModel):
     id: int
     role: str
     content: str
+    attachments: list[str] | None = None
     sources: list[dict] | None = None
     is_internet_fallback: bool = False
     created_at: datetime
