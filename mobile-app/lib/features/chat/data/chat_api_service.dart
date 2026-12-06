@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
 import '../../../../core/network/auth_api_service.dart';
+import '../../../../core/storage/session_provider.dart';
 import '../domain/chat_message.dart';
 
 class NoInternetFailure extends ApiFailure {
@@ -16,12 +17,14 @@ class ChatStreamEvent {
   final String? text;
   final String? phase;
   final int? threadId;
+  final String? title;
 
   const ChatStreamEvent({
     required this.type,
     this.text,
     this.phase,
     this.threadId,
+    this.title,
   });
 }
 
@@ -137,6 +140,7 @@ class ChatApiService {
               yield ChatStreamEvent(
                 type: 'done',
                 threadId: parsed['thread_id'] as int?,
+                title: parsed['title'] as String?,
               );
             } else if (currentEvent == 'error') {
               yield ChatStreamEvent(
@@ -150,5 +154,76 @@ class ChatApiService {
         }
       }
     }
+  }
+
+  Future<List<ChatThreadSummary>> listThreads() async {
+    final token = await AuthApiService.instance.getToken();
+    if (token == null || token.isEmpty) return const [];
+    final dio = _buildDio(token);
+    try {
+      final res = await dio.get<List<dynamic>>('/v1/chat/threads');
+      final list = res.data ?? const [];
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(
+            (e) => ChatThreadSummary(
+              id: '${e['id']}',
+              title: (e['title'] as String?) ?? 'Study Chat',
+            ),
+          )
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<List<ChatMessageModel>> loadThreadMessages(int threadId) async {
+    final token = await AuthApiService.instance.getToken();
+    if (token == null || token.isEmpty) return const [];
+    final dio = _buildDio(token);
+    try {
+      final res = await dio.get<List<dynamic>>(
+        '/v1/chat/threads/$threadId/messages',
+      );
+      final list = res.data ?? const [];
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(
+            (e) => ChatMessageModel(
+              id: 'db_${e['id']}',
+              role: (e['role'] as String?) ?? 'assistant',
+              content: (e['content'] as String?) ?? '',
+              isInternetFallback: (e['is_internet_fallback'] as bool?) ?? false,
+              createdAt: DateTime.tryParse(
+                    (e['created_at'] as String?) ?? '',
+                  ) ??
+                  DateTime.now(),
+            ),
+          )
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> renameThread(int threadId, String title) async {
+    final token = await AuthApiService.instance.getToken();
+    if (token == null || token.isEmpty) return;
+    final dio = _buildDio(token);
+    try {
+      await dio.patch<void>(
+        '/v1/chat/threads/$threadId',
+        data: {'title': title},
+      );
+    } catch (_) {}
+  }
+
+  Future<void> deleteThread(int threadId) async {
+    final token = await AuthApiService.instance.getToken();
+    if (token == null || token.isEmpty) return;
+    final dio = _buildDio(token);
+    try {
+      await dio.delete<void>('/v1/chat/threads/$threadId');
+    } catch (_) {}
   }
 }

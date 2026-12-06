@@ -13,14 +13,18 @@ from app.core.rate_limit import SlidingWindowRateLimiter
 from app.core.security import decode_access_token
 from app.db.models.chat import ChatMessage, ChatThread
 from app.db.models.user import User
-from app.db.session import get_db
+from app.db.session import async_session_factory, get_db
 from app.schemas.chat import (
     ChatMessageResponse,
     ChatStreamRequest,
     ThreadRenameRequest,
     ThreadSummaryResponse,
 )
-from app.services.gemini_service import build_system_instruction, stream_gemini_chat
+from app.services.gemini_service import (
+    build_system_instruction,
+    generate_thread_title,
+    stream_gemini_chat,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/chat", tags=["AI Study Chat"])
@@ -141,15 +145,30 @@ async def delete_thread(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+def _extract_optional_user_id(request: Request) -> int | None:
+    """Extracts user_id synchronously from Bearer JWT without blocking on DB."""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        return None
+    token = auth_header.split(" ", 1)[1]
+    payload = decode_access_token(token)
+    if not payload or "sub" not in payload:
+        return None
+    try:
+        return int(payload["sub"])
+    except (ValueError, TypeError):
+        return None
+
+
 @router.post("/stream", dependencies=[Depends(_chat_limiter)])
 async def stream_chat(
     data: ChatStreamRequest,
-    current_user: Annotated[User | None, Depends(get_optional_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    request: Request,
 ):
     """
     Streams Aqoonle AI's response via Server-Sent Events (SSE).
-    Persists thread & messages to Hostinger MySQL when authenticated.
+    Returns StreamingResponse immediately so the client gets `status` right away
+    while thread/message persistence happens inside the stream lifecycle.
     """
     if not data.message.strip() and not data.images_base64:
         raise HTTPException(
@@ -157,48 +176,75 @@ async def stream_chat(
             detail="Message text or at least one image is required.",
         )
 
-    thread: ChatThread | None = None
-    if current_user is not None:
-        if data.thread_id is not None:
-            t_res = await db.execute(
-                select(ChatThread).where(
-                    ChatThread.id == data.thread_id,
-                    ChatThread.user_id == current_user.id,
-                )
-            )
-            thread = t_res.scalar_one_or_none()
-
-        if thread is None:
-            title_src = data.message.strip() or "Image Study Question"
-            thread = ChatThread(
-                user_id=current_user.id,
-                title=title_src[:64],
-            )
-            db.add(thread)
-            await db.flush()
-
-        user_msg = ChatMessage(
-            thread_id=thread.id,
-            role="user",
-            content=data.message.strip() or f"[{len(data.images_base64)} image(s) attached]",
-        )
-        db.add(user_msg)
-        thread.updated_at = datetime.now(UTC)
-        await db.commit()
-
-    system_instruction = build_system_instruction(
-        curriculum=(current_user.curriculum if current_user and current_user.curriculum else data.curriculum),
-        grade=(current_user.grade if current_user and current_user.grade else data.grade),
-        subject=data.subject,
-        textbooks_only=data.textbooks_only,
-        student_name=current_user.name if current_user else None,
-    )
-
+    user_id = _extract_optional_user_id(request)
     history_dicts = [{"role": h.role, "content": h.content} for h in data.history]
 
     async def event_generator():
         initial_phase = "reading_image" if data.images_base64 else "thinking"
+        # Yield immediately so client exits "Sending..." state within milliseconds.
         yield _sse_event("status", {"phase": initial_phase})
+
+        thread_id: int | None = data.thread_id
+        thread_title: str | None = None
+        is_new_thread = False
+        student_name: str | None = None
+        curriculum = data.curriculum
+        grade = data.grade
+
+        if user_id is not None and async_session_factory is not None:
+            try:
+                async with async_session_factory() as db:
+                    user_res = await db.execute(select(User).where(User.id == user_id))
+                    current_user = user_res.scalar_one_or_none()
+                    if current_user is not None:
+                        student_name = current_user.name
+                        if current_user.curriculum:
+                            curriculum = current_user.curriculum
+                        if current_user.grade:
+                            grade = current_user.grade
+
+                        thread: ChatThread | None = None
+                        if thread_id is not None:
+                            t_res = await db.execute(
+                                select(ChatThread).where(
+                                    ChatThread.id == thread_id,
+                                    ChatThread.user_id == current_user.id,
+                                )
+                            )
+                            thread = t_res.scalar_one_or_none()
+
+                        if thread is None:
+                            is_new_thread = True
+                            title_src = data.message.strip() or "Image Study Question"
+                            thread = ChatThread(
+                                user_id=current_user.id,
+                                title=title_src[:64],
+                            )
+                            db.add(thread)
+                            await db.flush()
+
+                        thread_id = thread.id
+                        thread_title = thread.title
+
+                        user_msg = ChatMessage(
+                            thread_id=thread.id,
+                            role="user",
+                            content=data.message.strip()
+                            or f"[{len(data.images_base64)} image(s) attached]",
+                        )
+                        db.add(user_msg)
+                        thread.updated_at = datetime.now(UTC)
+                        await db.commit()
+            except Exception as exc:
+                logger.warning("Failed to persist user chat message: %s", exc)
+
+        system_instruction = build_system_instruction(
+            curriculum=curriculum,
+            grade=grade,
+            subject=data.subject,
+            textbooks_only=data.textbooks_only,
+            student_name=student_name,
+        )
 
         collected_chunks: list[str] = []
         try:
@@ -216,22 +262,35 @@ async def stream_chat(
             return
 
         full_text = "".join(collected_chunks).strip()
-        if thread is not None and full_text:
-            ai_msg = ChatMessage(
-                thread_id=thread.id,
-                role="assistant",
-                content=full_text,
-                sources=None,
-                is_internet_fallback=False,
-            )
-            db.add(ai_msg)
-            thread.updated_at = datetime.now(UTC)
-            await db.commit()
+        if thread_id is not None and full_text and async_session_factory is not None:
+            try:
+                if is_new_thread:
+                    thread_title = await generate_thread_title(data.message, full_text)
+
+                async with async_session_factory() as db:
+                    ai_msg = ChatMessage(
+                        thread_id=thread_id,
+                        role="assistant",
+                        content=full_text,
+                        sources=None,
+                        is_internet_fallback=False,
+                    )
+                    db.add(ai_msg)
+                    t_res = await db.execute(select(ChatThread).where(ChatThread.id == thread_id))
+                    thread = t_res.scalar_one_or_none()
+                    if thread is not None:
+                        if thread_title:
+                            thread.title = thread_title
+                        thread.updated_at = datetime.now(UTC)
+                    await db.commit()
+            except Exception as exc:
+                logger.warning("Failed to persist assistant chat message: %s", exc)
 
         yield _sse_event(
             "done",
             {
-                "thread_id": thread.id if thread else None,
+                "thread_id": thread_id,
+                "title": thread_title,
                 "sources": [],
             },
         )

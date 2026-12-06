@@ -65,14 +65,8 @@ class StudentState {
     this.improveModelData = true,
     this.cachedMb = 42.5,
     this.downloadedBookIds = const ['b_f4_bio', 'b_f4_chem'],
-    this.threads = const [
-      ChatThreadSummary(id: 't1', title: 'Sidee wadnuhu dhiigga u wareejiyaa?'),
-      ChatThreadSummary(id: 't2', title: 'Newton\'s Laws of Motion'),
-      ChatThreadSummary(id: 't3', title: 'National Exam 2023 Biology G12'),
-      ChatThreadSummary(id: 't4', title: 'Chemistry Textbook Page 88'),
-      ChatThreadSummary(id: 't5', title: 'Xeerarka Tarbiyada & Aadaabta'),
-    ],
-    this.activeThreadId = 't1',
+    this.threads = const [],
+    this.activeThreadId = '',
   });
 
   double get usagePercent => dailyQueriesLimit <= 0
@@ -239,6 +233,18 @@ class StudentNotifier extends StateNotifier<StudentState> {
 
   void selectThread(String id) {
     state = state.copyWith(activeThreadId: id);
+  }
+
+  void setThreads(List<ChatThreadSummary> threads) {
+    state = state.copyWith(threads: threads);
+  }
+
+  void upsertThread(ChatThreadSummary thread) {
+    final remaining = state.threads.where((t) => t.id != thread.id).toList();
+    state = state.copyWith(
+      threads: [thread, ...remaining],
+      activeThreadId: thread.id,
+    );
   }
 
   void renameThread(String id, String newTitle) {

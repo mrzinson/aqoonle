@@ -37,6 +37,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   late final AnimationController _sidebarController;
   bool _isGenerating = false;
   int? _activeBackendThreadId;
+  Timer? _revealTimer;
 
   @override
   void initState() {
@@ -45,13 +46,46 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       vsync: this,
       duration: const Duration(milliseconds: 260),
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadThreadsFromServer();
+    });
   }
 
   @override
   void dispose() {
+    _revealTimer?.cancel();
     _sidebarController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadThreadsFromServer() async {
+    if (!AuthApiService.isConfigured) return;
+    final threads = await ChatApiService.instance.listThreads();
+    if (!mounted) return;
+    ref.read(studentProvider.notifier).setThreads(threads);
+  }
+
+  Future<void> _handleSelectThread(ChatThreadSummary thread) async {
+    _closeSidebar();
+    final parsedId = int.tryParse(thread.id);
+    ref.read(studentProvider.notifier).selectThread(thread.id);
+    if (parsedId == null) return;
+    _revealTimer?.cancel();
+    setState(() {
+      _activeBackendThreadId = parsedId;
+      _isGenerating = false;
+      _messages.clear();
+    });
+    if (!AuthApiService.isConfigured) return;
+    final loaded = await ChatApiService.instance.loadThreadMessages(parsedId);
+    if (!mounted || _activeBackendThreadId != parsedId) return;
+    setState(() {
+      _messages
+        ..clear()
+        ..addAll(loaded);
+    });
+    _scrollToBottom();
   }
 
   double _sidebarWidth(BuildContext context) {
@@ -187,6 +221,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
     var acknowledgedByServer = false;
     var receivedAnyDelta = false;
+    var pendingReveal = '';
+    var streamFinished = false;
+    String? doneTitle;
 
     // Only show "Sending..." if upload/connection genuinely takes > 450ms.
     final slowSendTimer = Timer(const Duration(milliseconds: 450), () {
@@ -215,6 +252,41 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ),
         );
       }
+    }
+
+    void startRevealPump() {
+      if (_revealTimer != null && _revealTimer!.isActive) return;
+      _revealTimer = Timer.periodic(const Duration(milliseconds: 18), (timer) {
+        if (!mounted) {
+          timer.cancel();
+          return;
+        }
+        if (pendingReveal.isEmpty) {
+          if (streamFinished) {
+            timer.cancel();
+            setState(() => _isGenerating = false);
+          }
+          return;
+        }
+        final takeCount = pendingReveal.length > 60
+            ? 24
+            : (pendingReveal.length > 18 ? 10 : 4);
+        final chunk = pendingReveal.substring(
+            0, takeCount.clamp(1, pendingReveal.length));
+        pendingReveal = pendingReveal.substring(chunk.length);
+
+        setState(() {
+          ensureAiPlaceholder('thinking');
+          final aiIdx = _messages.indexWhere((m) => m.id == aiMsgId);
+          if (aiIdx != -1) {
+            _messages[aiIdx] = _messages[aiIdx].copyWith(
+              content: _messages[aiIdx].content + chunk,
+              clearThinkingPhase: true,
+            );
+          }
+        });
+        _scrollToBottom();
+      });
     }
 
     try {
@@ -258,19 +330,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 clearSendErrorText: true,
               );
             }
-            ensureAiPlaceholder('thinking');
-            final aiIdx = _messages.indexWhere((m) => m.id == aiMsgId);
-            if (aiIdx != -1) {
-              _messages[aiIdx] = _messages[aiIdx].copyWith(
-                content: _messages[aiIdx].content + event.text!,
-                clearThinkingPhase: true,
-              );
-            }
           });
-          _scrollToBottom();
+          pendingReveal += event.text!;
+          startRevealPump();
         } else if (event.type == 'done') {
           if (event.threadId != null) {
             _activeBackendThreadId = event.threadId;
+            doneTitle = event.title;
           }
         } else if (event.type == 'error') {
           throw ApiFailure(event.text ?? 'AI error. Please try again.');
@@ -278,7 +344,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       }
 
       slowSendTimer.cancel();
+      streamFinished = true;
       if (!mounted) return;
+
+      if (_activeBackendThreadId != null) {
+        final fallbackTitle =
+            text.trim().isNotEmpty ? text.trim() : 'Image Study Question';
+        ref.read(studentProvider.notifier).upsertThread(
+              ChatThreadSummary(
+                id: '$_activeBackendThreadId',
+                title: (doneTitle != null && doneTitle.trim().isNotEmpty)
+                    ? doneTitle.trim()
+                    : fallbackTitle,
+              ),
+            );
+      }
+
       setState(() {
         final uIdx = _messages.indexWhere((m) => m.id == userMsgId);
         if (uIdx != -1) {
@@ -289,11 +370,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         }
         if (!receivedAnyDelta) {
           _messages.removeWhere((m) => m.id == aiMsgId);
+          _isGenerating = false;
+        } else if (pendingReveal.isEmpty) {
+          _revealTimer?.cancel();
+          _isGenerating = false;
         }
-        _isGenerating = false;
       });
     } on NoInternetFailure {
       slowSendTimer.cancel();
+      _revealTimer?.cancel();
       if (!mounted) return;
       setState(() {
         final uIdx = _messages.indexWhere((m) => m.id == userMsgId);
@@ -309,6 +394,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       });
     } on ApiFailure catch (e) {
       slowSendTimer.cancel();
+      _revealTimer?.cancel();
       if (!mounted) return;
       setState(() {
         final uIdx = _messages.indexWhere((m) => m.id == userMsgId);
@@ -482,6 +568,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               child: ChatSidebar(
                 width: sidebarWidth,
                 onNewChat: _handleNewChat,
+                onSelectThread: _handleSelectThread,
                 onClose: _closeSidebar,
               ),
             ),

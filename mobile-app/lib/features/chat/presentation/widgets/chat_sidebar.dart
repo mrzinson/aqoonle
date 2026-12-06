@@ -6,22 +6,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/l10n/app_strings.dart';
+import '../../../../core/network/auth_api_service.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/storage/session_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../shared/widgets/ios_glass_pill.dart';
+import '../../data/chat_api_service.dart';
 
 class ChatSidebar extends ConsumerStatefulWidget {
   final VoidCallback onNewChat;
   final VoidCallback onClose;
+  final ValueChanged<ChatThreadSummary>? onSelectThread;
   final double width;
 
   const ChatSidebar({
     super.key,
     required this.onNewChat,
     required this.onClose,
+    this.onSelectThread,
     required this.width,
   });
 
@@ -145,6 +149,12 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                                   ref
                                       .read(studentProvider.notifier)
                                       .deleteThread(thread.id);
+                                  final parsedId = int.tryParse(thread.id);
+                                  if (AuthApiService.isConfigured &&
+                                      parsedId != null) {
+                                    ChatApiService.instance
+                                        .deleteThread(parsedId);
+                                  }
                                 },
                               ),
                             ],
@@ -185,9 +195,16 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
             isDefaultAction: true,
             child: const Text('Kaydi'),
             onPressed: () {
-              ref
-                  .read(studentProvider.notifier)
-                  .renameThread(thread.id, controller.text);
+              final nextTitle = controller.text.trim();
+              if (nextTitle.isNotEmpty) {
+                ref
+                    .read(studentProvider.notifier)
+                    .renameThread(thread.id, nextTitle);
+                final parsedId = int.tryParse(thread.id);
+                if (AuthApiService.isConfigured && parsedId != null) {
+                  ChatApiService.instance.renameThread(parsedId, nextTitle);
+                }
+              }
               Navigator.of(ctx).pop();
             },
           ),
@@ -458,10 +475,14 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                               builder: (itemContext) => GestureDetector(
                                 onTap: () {
                                   HapticFeedback.selectionClick();
-                                  ref
-                                      .read(studentProvider.notifier)
-                                      .selectThread(thread.id);
-                                  widget.onClose();
+                                  if (widget.onSelectThread != null) {
+                                    widget.onSelectThread!(thread);
+                                  } else {
+                                    ref
+                                        .read(studentProvider.notifier)
+                                        .selectThread(thread.id);
+                                    widget.onClose();
+                                  }
                                 },
                                 onLongPress: () => _showThreadOverflowMenu(
                                   itemContext: itemContext,
