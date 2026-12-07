@@ -274,7 +274,7 @@ async def check_chat_entitlement(
                 )
             raise EntitlementError(
                 code="trial_keys_missing",
-                message="Free Trial keys lama gelin .env (GEMINI_FREE_TRIAL_KEYS).",
+                message="Qorshaha bilaashka ah hadda waa mashquul. Fadlan wax yar kadib dib iskugu day ama u gudub Starter ($0.50).",
             )
 
         return ChatEntitlement(
@@ -300,7 +300,7 @@ async def check_chat_entitlement(
     if not settings.GEMINI_API_KEY:
         raise EntitlementError(
             code="server_key_missing",
-            message="Paid GEMINI_API_KEY is not configured on the server.",
+            message="Adeegga AI-ga hadda cillad farsamo ayaa ku jirta. Fadlan wax yar kadib dib iskugu day.",
         )
 
     model_name = settings.GEMINI_PRO_MODEL if sub.plan == "pro" else settings.GEMINI_CHAT_MODEL
