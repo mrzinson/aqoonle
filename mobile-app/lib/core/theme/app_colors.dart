@@ -30,7 +30,7 @@ class AppColors {
   static const Color glassBorderDark = Color(0x33FFFFFF);
 
   // Telegram-inspired Chat Surfaces
-  static const Color chatWallpaperLight = Color(0xFFEFEFF4);
+  static const Color chatWallpaperLight = Color(0xFFF7F7FA);
   static const Color chatWallpaperDark = Color(0xFF0B0B0D);
   static const Color chatPatternLight = Color(0x0D000000);
   static const Color chatPatternDark = Color(0x0DFFFFFF);

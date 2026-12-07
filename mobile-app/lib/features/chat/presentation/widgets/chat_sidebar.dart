@@ -230,6 +230,13 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
             )
             .toList();
 
+    final isDark = AppColors.isDark(context);
+    final labelColor = AppColors.label(context);
+    final secondaryColor = AppColors.secondaryLabel(context);
+    final highlightColor = isDark
+        ? CupertinoColors.white.withValues(alpha: 0.09)
+        : CupertinoColors.black.withValues(alpha: 0.06);
+
     return ClipRRect(
       borderRadius: const BorderRadius.horizontal(right: Radius.circular(28)),
       child: BackdropFilter(
@@ -238,20 +245,26 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
           width: widget.width,
           height: double.infinity,
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
+            gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0xFF09090C), Color(0xFF121217)],
+              colors: isDark
+                  ? const [Color(0xFF09090C), Color(0xFF121217)]
+                  : const [Color(0xFFF9F9FB), Color(0xFFF2F2F7)],
             ),
             border: Border(
               right: BorderSide(
-                color: CupertinoColors.white.withValues(alpha: 0.14),
+                color: isDark
+                    ? CupertinoColors.white.withValues(alpha: 0.14)
+                    : CupertinoColors.black.withValues(alpha: 0.08),
                 width: 0.7,
               ),
             ),
             boxShadow: [
               BoxShadow(
-                color: CupertinoColors.black.withValues(alpha: 0.60),
+                color: CupertinoColors.black.withValues(
+                  alpha: isDark ? 0.60 : 0.14,
+                ),
                 blurRadius: 28,
                 offset: const Offset(6, 0),
               ),
@@ -287,11 +300,17 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                                 padding: const EdgeInsets.all(3),
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  color: CupertinoColors.white
-                                      .withValues(alpha: 0.08),
+                                  color: isDark
+                                      ? CupertinoColors.white
+                                          .withValues(alpha: 0.08)
+                                      : CupertinoColors.black
+                                          .withValues(alpha: 0.05),
                                   border: Border.all(
-                                    color: CupertinoColors.white
-                                        .withValues(alpha: 0.18),
+                                    color: isDark
+                                        ? CupertinoColors.white
+                                            .withValues(alpha: 0.18)
+                                        : CupertinoColors.black
+                                            .withValues(alpha: 0.10),
                                     width: 0.8,
                                   ),
                                 ),
@@ -323,10 +342,10 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                                       student.name ?? "Arday",
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 16.5,
                                         fontWeight: FontWeight.w700,
-                                        color: CupertinoColors.white,
+                                        color: labelColor,
                                       ),
                                     ),
                                     const SizedBox(height: 3),
@@ -335,8 +354,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                                       style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w500,
-                                        color: CupertinoColors.white
-                                            .withValues(alpha: 0.6),
+                                        color: secondaryColor,
                                       ),
                                     ),
                                   ],
@@ -350,7 +368,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                       IosGlassCircleButton(
                         icon: CupertinoIcons.xmark,
                         size: 40,
-                        iconColor: CupertinoColors.white,
+                        iconColor: labelColor,
                         semanticLabel: 'Xir liiska',
                         onPressed: widget.onClose,
                       ),
@@ -413,15 +431,12 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                             controller: _searchController,
                             autofocus: true,
                             placeholder: strings.searchChatsPlaceholder,
-                            style: const TextStyle(
-                                color: CupertinoColors.white, fontSize: 14),
+                            style: TextStyle(color: labelColor, fontSize: 14),
                             placeholderStyle: TextStyle(
-                              color:
-                                  CupertinoColors.white.withValues(alpha: 0.45),
+                              color: secondaryColor,
                               fontSize: 14,
                             ),
-                            backgroundColor:
-                                CupertinoColors.white.withValues(alpha: 0.08),
+                            backgroundColor: highlightColor,
                             borderRadius:
                                 BorderRadius.circular(AppSpacing.radiusPill),
                             onChanged: (val) =>
@@ -441,7 +456,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
-                      color: CupertinoColors.white.withValues(alpha: 0.42),
+                      color: secondaryColor,
                       letterSpacing: 0.8,
                     ),
                   ),
@@ -458,8 +473,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                                 : 'Waxba lagama helin "$_searchQuery"',
                             style: TextStyle(
                               fontSize: 13,
-                              color:
-                                  CupertinoColors.white.withValues(alpha: 0.45),
+                              color: secondaryColor,
                             ),
                           ),
                         )
@@ -496,8 +510,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                                   ),
                                   decoration: BoxDecoration(
                                     color: isActive
-                                        ? CupertinoColors.white
-                                            .withValues(alpha: 0.09)
+                                        ? highlightColor
                                         : CupertinoColors.transparent,
                                     borderRadius: BorderRadius.circular(12),
                                   ),
@@ -511,9 +524,8 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                                           ? FontWeight.w600
                                           : FontWeight.w400,
                                       color: isActive
-                                          ? CupertinoColors.white
-                                          : CupertinoColors.white
-                                              .withValues(alpha: 0.72),
+                                          ? labelColor
+                                          : labelColor.withValues(alpha: 0.78),
                                     ),
                                   ),
                                 ),
@@ -525,7 +537,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
 
                 Container(
                   height: 0.5,
-                  color: CupertinoColors.white.withValues(alpha: 0.10),
+                  color: AppColors.separator(context),
                 ),
 
                 // Original Bottom Navigation Links
@@ -580,12 +592,17 @@ class _SidebarActionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppColors.isDark(context);
+    final labelColor = AppColors.label(context);
+    final highlightColor = isDark
+        ? CupertinoColors.white.withValues(alpha: 0.10)
+        : CupertinoColors.black.withValues(alpha: 0.06);
+
     return CupertinoButton(
       padding:
           const EdgeInsets.symmetric(horizontal: AppSpacing.s12, vertical: 10),
       minimumSize: const Size(double.infinity, 42),
-      color:
-          isHighlighted ? CupertinoColors.white.withValues(alpha: 0.10) : null,
+      color: isHighlighted ? highlightColor : null,
       borderRadius: BorderRadius.circular(12),
       onPressed: () {
         HapticFeedback.selectionClick();
@@ -596,9 +613,7 @@ class _SidebarActionRow extends StatelessWidget {
           Icon(
             icon,
             size: 18,
-            color: isHighlighted
-                ? accent
-                : CupertinoColors.white.withValues(alpha: 0.78),
+            color: isHighlighted ? accent : labelColor.withValues(alpha: 0.78),
           ),
           const SizedBox(width: AppSpacing.s12),
           Expanded(
@@ -610,8 +625,8 @@ class _SidebarActionRow extends StatelessWidget {
                 fontSize: 14.5,
                 fontWeight: isHighlighted ? FontWeight.w600 : FontWeight.w500,
                 color: isHighlighted
-                    ? CupertinoColors.white
-                    : CupertinoColors.white.withValues(alpha: 0.85),
+                    ? labelColor
+                    : labelColor.withValues(alpha: 0.85),
               ),
             ),
           ),
@@ -634,6 +649,9 @@ class _SidebarFooterLink extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final labelColor = AppColors.label(context);
+    final secondaryColor = AppColors.secondaryLabel(context);
+
     return CupertinoButton(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.s16,
@@ -655,14 +673,14 @@ class _SidebarFooterLink extends StatelessWidget {
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w500,
-                color: CupertinoColors.white.withValues(alpha: 0.92),
+                color: labelColor,
               ),
             ),
           ),
           Icon(
             CupertinoIcons.chevron_forward,
             size: 14,
-            color: CupertinoColors.white.withValues(alpha: 0.45),
+            color: secondaryColor,
           ),
         ],
       ),

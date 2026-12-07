@@ -724,21 +724,92 @@ class _FormattedAiContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppColors.isDark(context);
     final lines = content.split('\n');
     final widgets = <Widget>[];
     final haloColor = AppColors.chatWallpaper(context);
     final labelColor = AppColors.label(context);
     final accent = AppColors.primary(context);
 
-    final shadows = [
-      Shadow(color: haloColor.withValues(alpha: 0.95), blurRadius: 8),
-      Shadow(color: haloColor.withValues(alpha: 0.85), blurRadius: 16),
-    ];
+    final shadows = isDark
+        ? [
+            Shadow(color: haloColor.withValues(alpha: 0.95), blurRadius: 8),
+            Shadow(color: haloColor.withValues(alpha: 0.85), blurRadius: 16),
+          ]
+        : null;
+
+    var inCodeBlock = false;
+    final codeLines = <String>[];
+
+    void flushCodeBlock() {
+      if (codeLines.isEmpty) return;
+      final codeText = codeLines.join('\n');
+      codeLines.clear();
+      widgets.add(
+        Container(
+          width: double.infinity,
+          margin: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: isDark
+                ? CupertinoColors.white.withValues(alpha: 0.07)
+                : CupertinoColors.black.withValues(alpha: 0.045),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: AppColors.separator(context),
+              width: 0.6,
+            ),
+          ),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Text(
+              codeText,
+              style: TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 13,
+                height: 1.4,
+                color: labelColor,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     for (final rawLine in lines) {
       final trimmed = rawLine.trim();
+
+      if (trimmed.startsWith('```')) {
+        if (inCodeBlock) {
+          flushCodeBlock();
+          inCodeBlock = false;
+        } else {
+          inCodeBlock = true;
+        }
+        continue;
+      }
+
+      if (inCodeBlock) {
+        codeLines.add(rawLine);
+        continue;
+      }
+
       if (trimmed.isEmpty) {
         widgets.add(const SizedBox(height: 6));
+        continue;
+      }
+
+      // Horizontal Divider (---, ***, ___)
+      if (trimmed == '---' || trimmed == '***' || trimmed == '___') {
+        widgets.add(
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Container(
+              height: 0.6,
+              color: AppColors.separator(context),
+            ),
+          ),
+        );
         continue;
       }
 
@@ -868,6 +939,7 @@ class _FormattedAiContent extends StatelessWidget {
         ),
       );
     }
+    flushCodeBlock();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -879,7 +951,7 @@ class _FormattedAiContent extends StatelessWidget {
     String line, {
     required Color labelColor,
     required Color accent,
-    required List<Shadow> shadows,
+    required List<Shadow>? shadows,
   }) {
     final spans = <InlineSpan>[];
     final tokenRegex = RegExp(r'(\*\*[^*]+\*\*|`[^`]+`)');
