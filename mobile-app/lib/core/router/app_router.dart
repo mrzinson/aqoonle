@@ -12,6 +12,7 @@ import '../../features/onboarding/presentation/curriculum_screen.dart';
 import '../../features/onboarding/presentation/grade_screen.dart';
 import '../../features/onboarding/presentation/onboarding_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
+import '../../features/settings/presentation/settings_detail_screens.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 
 class AppRoutes {
@@ -27,6 +28,8 @@ class AppRoutes {
   static const String exams = '/exams';
   static const String profile = '/profile';
   static const String settings = '/settings';
+  static const String billing = '/billing';
+  static const String usage = '/usage';
 }
 
 final GoRouter appRouter = GoRouter(
@@ -116,6 +119,18 @@ final GoRouter appRouter = GoRouter(
       path: AppRoutes.settings,
       pageBuilder: (context, state) => const CupertinoPage(
         child: SettingsScreen(),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.billing,
+      pageBuilder: (context, state) => const CupertinoPage(
+        child: BillingScreen(),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.usage,
+      pageBuilder: (context, state) => const CupertinoPage(
+        child: UsageLimitsScreen(),
       ),
     ),
   ],

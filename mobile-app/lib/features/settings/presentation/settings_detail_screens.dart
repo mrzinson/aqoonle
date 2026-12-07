@@ -5,6 +5,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/network/auth_api_service.dart';
 import '../../../../core/router/app_router.dart';
@@ -15,6 +16,11 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../shared/widgets/ios_buttons.dart';
 import '../../../../shared/widgets/ios_glass_pill.dart';
 import '../../../../shared/widgets/ios_grouped_card.dart';
+import '../../billing/data/billing_api_service.dart';
+import '../../billing/domain/billing_models.dart';
+import '../../billing/presentation/billing_provider.dart';
+import '../../billing/presentation/widgets/mastercard_plan_card.dart';
+import '../../billing/presentation/widgets/payment_checkout_sheet.dart';
 import '../../chat/data/chat_api_service.dart';
 
 /// Shared scaffold wrapper for Settings sub-pages using Aqoonle's floating iOS header.
@@ -182,66 +188,99 @@ class GeneralSettingsScreen extends ConsumerWidget {
 }
 
 /// 2. Billing & Plan Screen
-class BillingScreen extends StatelessWidget {
+class BillingScreen extends ConsumerStatefulWidget {
   const BillingScreen({super.key});
 
   @override
+  ConsumerState<BillingScreen> createState() => _BillingScreenState();
+}
+
+class _BillingScreenState extends ConsumerState<BillingScreen> {
+  bool _refreshing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(billingProvider.notifier).refresh();
+    });
+  }
+
+  Future<void> _refreshStatus() async {
+    setState(() => _refreshing = true);
+    await ref.read(billingProvider.notifier).refresh();
+    if (mounted) setState(() => _refreshing = false);
+  }
+
+  Future<void> _openSupportWhatsApp(String phone) async {
+    final clean = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    final uri = Uri.parse(
+      'https://wa.me/$clean?text=${Uri.encodeComponent("Asc, waxaan u baahanahay caawimo ku saabsan lacag-bixinta Aqoonle.")}',
+    );
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final student = ref.watch(studentProvider);
+    final billing = ref.watch(billingProvider);
     final accent = AppColors.primary(context);
+    final latest = billing.latestPayment;
 
     return _SettingsSubScaffold(
       title: 'Billing & Plan',
       children: [
-        IosCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('Free Plan', style: AppTypography.title2(context)),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.14),
-                      borderRadius:
-                          BorderRadius.circular(AppSpacing.radiusPill),
-                    ),
-                    child: Text(
-                      'ACTIVE',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: accent,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.s8),
-              Text(
-                'Includes 25 daily AI questions, full textbook reader, and national past exams.',
-                style: AppTypography.subhead(context),
-              ),
-              const SizedBox(height: AppSpacing.s16),
-              SizedBox(
-                width: double.infinity,
-                child: IosPrimaryButton(
-                  label: 'Upgrade to Aqoonle Plus',
-                  onPressed: () {},
-                ),
-              ),
-            ],
+        MastercardPlanCard(
+          status: billing,
+          studentName: student.name ?? 'Ardayga Aqoonle',
+        ),
+        const SizedBox(height: AppSpacing.s16),
+
+        // Live Payment Request Status Banner
+        if (latest != null) ...[
+          _PaymentStatusBanner(
+            payment: latest,
+            refreshing: _refreshing,
+            onRefresh: _refreshStatus,
+            onContactSupport: () =>
+                _openSupportWhatsApp(billing.supportWhatsapp),
+          ),
+          const SizedBox(height: AppSpacing.s16),
+        ],
+
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: AppSpacing.s8),
+          child: Text(
+            'DOORO QORSHAYAASHA AQOONLE',
+            style: AppTypography.caption(context),
           ),
         ),
-        const SizedBox(height: AppSpacing.s24),
+
+        for (final plan in BillingApiService.plans) ...[
+          _PlanOptionCard(
+            plan: plan,
+            isCurrent: billing.plan == plan.id && billing.isActive,
+            accent: accent,
+            onSelect: () async {
+              final created = await showPaymentCheckoutSheet(
+                context: context,
+                plan: plan,
+              );
+              if (created != null && mounted) {
+                await _refreshStatus();
+              }
+            },
+          ),
+          const SizedBox(height: AppSpacing.s12),
+        ],
+
+        const SizedBox(height: AppSpacing.s8),
         const IosGroupedSection(
-          header: 'PAYMENT METHODS',
+          header: 'ACCEPTED MOBILE MONEY',
           children: [
-            _StaticInfoRow(
-                label: 'EVC Plus / Zaad / Sahal', value: 'Coming soon'),
-            _StaticInfoRow(label: 'Billing History', value: 'No invoices'),
+            _StaticInfoRow(label: 'Zaad (USD & SL.Sh)', value: '637930329'),
+            _StaticInfoRow(label: 'eDahab (USD & SL.Sh)', value: '659119779'),
+            _StaticInfoRow(label: 'EVC Plus (USD)', value: '637930329'),
           ],
         ),
       ],
@@ -249,36 +288,254 @@ class BillingScreen extends StatelessWidget {
   }
 }
 
+class _PaymentStatusBanner extends StatelessWidget {
+  final PaymentRequestModel payment;
+  final bool refreshing;
+  final VoidCallback onRefresh;
+  final VoidCallback onContactSupport;
+
+  const _PaymentStatusBanner({
+    required this.payment,
+    required this.refreshing,
+    required this.onRefresh,
+    required this.onContactSupport,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isPending = payment.status == 'pending';
+    final isRejected = payment.status == 'rejected';
+    final color = isPending
+        ? AppColors.warning
+        : (isRejected ? AppColors.destructive : AppColors.success);
+    final title = isPending
+        ? 'Dalabkaagu wuu sugayaa xaqiijin'
+        : isRejected
+            ? 'Lacagta lama xaqiijin'
+            : 'Qorshahaaga waa la furay!';
+    final subtitle = isPending
+        ? '${payment.plan.toUpperCase()} · ${payment.senderPhone} (Admin-ka ayaa eegaya)'
+        : isRejected
+            ? (payment.adminNote ??
+                'Lacagta lagaama hayo, fadlan soo dir ama la xidhiidh caawinta.')
+            : '${payment.plan.toUpperCase()} waa diyaar!';
+
+    return IosCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                isPending
+                    ? CupertinoIcons.time
+                    : isRejected
+                        ? CupertinoIcons.exclamationmark_circle_fill
+                        : CupertinoIcons.checkmark_seal_fill,
+                color: color,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: AppTypography.headline(context).copyWith(color: color),
+                ),
+              ),
+              if (isPending)
+                CupertinoButton(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  onPressed: refreshing ? null : onRefresh,
+                  child: refreshing
+                      ? const CupertinoActivityIndicator(radius: 8)
+                      : Text(
+                          'Refresh',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary(context),
+                          ),
+                        ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(subtitle, style: AppTypography.subhead(context)),
+          if (isRejected) ...[
+            const SizedBox(height: AppSpacing.s12),
+            SizedBox(
+              width: double.infinity,
+              child: CupertinoButton(
+                color: AppColors.success,
+                borderRadius: BorderRadius.circular(12),
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                onPressed: onContactSupport,
+                child: const Text(
+                  'La xidhiidh Caawinta (WhatsApp)',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: CupertinoColors.white,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _PlanOptionCard extends StatelessWidget {
+  final BillingPlanSpec plan;
+  final bool isCurrent;
+  final Color accent;
+  final VoidCallback onSelect;
+
+  const _PlanOptionCard({
+    required this.plan,
+    required this.isCurrent,
+    required this.accent,
+    required this.onSelect,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isPro = plan.id == 'pro';
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.s16),
+      decoration: BoxDecoration(
+        color: AppColors.cardBackground(context),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: (isCurrent || isPro)
+              ? accent.withValues(alpha: isCurrent ? 0.85 : 0.45)
+              : AppColors.separator(context),
+          width: isCurrent ? 1.4 : 0.7,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(plan.name, style: AppTypography.title2(context)),
+              const SizedBox(width: 8),
+              if (isPro)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+                  ),
+                  child: Text(
+                    'BEST QUALITY',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: accent,
+                    ),
+                  ),
+                ),
+              const Spacer(),
+              Text(
+                '\$${plan.priceUsd.toStringAsFixed(2)}',
+                style: AppTypography.title2(context).copyWith(color: accent),
+              ),
+              Text(
+                ' / ${plan.periodLabel}',
+                style: AppTypography.caption(context),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(plan.summary, style: AppTypography.subhead(context)),
+          const SizedBox(height: AppSpacing.s12),
+          for (final feat in plan.features)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 5),
+              child: Row(
+                children: [
+                  Icon(
+                    CupertinoIcons.checkmark_circle_fill,
+                    size: 16,
+                    color: accent,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(feat, style: AppTypography.footnote(context)),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: AppSpacing.s12),
+          SizedBox(
+            width: double.infinity,
+            child: IosPrimaryButton(
+              label: isCurrent
+                  ? 'Cusboonaysii (${plan.name})'
+                  : 'Dooro ${plan.name}',
+              onPressed: onSelect,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// 3. Usage & Limits Screen
-class UsageLimitsScreen extends ConsumerWidget {
+class UsageLimitsScreen extends ConsumerStatefulWidget {
   const UsageLimitsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final student = ref.watch(studentProvider);
+  ConsumerState<UsageLimitsScreen> createState() => _UsageLimitsScreenState();
+}
+
+class _UsageLimitsScreenState extends ConsumerState<UsageLimitsScreen> {
+  List<PaymentRequestModel> _payments = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await ref.read(billingProvider.notifier).refresh();
+      final list = await BillingApiService.instance.fetchPayments();
+      if (mounted) setState(() => _payments = list);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final billing = ref.watch(billingProvider);
     final accent = AppColors.primary(context);
-    final remaining =
-        (student.dailyQueriesLimit - student.dailyQueriesUsed).clamp(0, 999);
+    final ratio = (billing.remainingPercent / 100.0).clamp(0.0, 1.0);
+    final isFree = billing.plan == 'free_trial';
 
     return _SettingsSubScaffold(
       title: 'Usage & Limits',
       children: [
         IosCard(
           child: TweenAnimationBuilder<double>(
-            tween: Tween<double>(begin: 0, end: student.usagePercent),
+            tween: Tween<double>(begin: 0, end: ratio),
             duration: const Duration(milliseconds: 700),
             curve: Curves.easeOutCubic,
             builder: (context, value, _) {
               return Column(
                 children: [
                   SizedBox(
-                    width: 112,
-                    height: 112,
+                    width: 118,
+                    height: 118,
                     child: CustomPaint(
                       painter: _UsageCirclePainter(
                         progress: value,
                         trackColor: AppColors.separator(context),
-                        progressColor: accent,
+                        progressColor: billing.remainingPercent <= 15
+                            ? AppColors.warning
+                            : accent,
                       ),
                       child: Center(
                         child: Text(
@@ -292,12 +549,19 @@ class UsageLimitsScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: AppSpacing.s16),
                   Text(
-                    '${student.dailyQueriesUsed} of ${student.dailyQueriesLimit} questions used today',
+                    isFree
+                        ? '${billing.trialMessagesUsedToday} / ${billing.trialDailyLimit} su’aalood maanta'
+                        : '\$${billing.remainingUsd.toStringAsFixed(2)} oo \$${billing.planPriceUsd.toStringAsFixed(2)} ka haray',
                     style: AppTypography.headline(context),
+                    textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '$remaining questions remaining · Resets daily at midnight',
+                    isFree
+                        ? 'Free Trial · Wuxuu dib u furmaa habeen barkii'
+                        : billing.isExpired
+                            ? 'Qorshahaagu wuu dhacay'
+                            : '${billing.planName} Plan · ${billing.daysLeft} maalmood ayaa haray',
                     style: AppTypography.footnote(context),
                     textAlign: TextAlign.center,
                   ),
@@ -307,13 +571,39 @@ class UsageLimitsScreen extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.s24),
-        const IosGroupedSection(
-          header: 'QUOTA DETAILS',
+        IosGroupedSection(
+          header: 'QUOTA & ACCESS',
           children: [
-            _StaticInfoRow(label: 'Offline Textbooks', value: '3 downloaded'),
-            _StaticInfoRow(label: 'Exam Practice', value: 'Unlimited'),
+            _StaticInfoRow(label: 'Active Plan', value: billing.planName),
+            _StaticInfoRow(
+              label: 'Total Questions Asked',
+              value: '${billing.messagesUsed}',
+            ),
+            _StaticInfoRow(
+              label: 'Ask AI (Books & Exams)',
+              value: billing.canUseAskAi ? 'Furan ✓' : 'Plus / Pro',
+            ),
+            _StaticInfoRow(
+              label: 'Images in Chat',
+              value: billing.canUseImages ? 'Furan ✓' : 'Starter+',
+            ),
           ],
         ),
+        if (_payments.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.s24),
+          IosGroupedSection(
+            header: 'PAYMENT REQUESTS',
+            children: [
+              for (final p in _payments)
+                _StaticInfoRow(
+                  label:
+                      '${p.plan.toUpperCase()} (${p.provider.toUpperCase()})',
+                  value:
+                      '${p.currency == 'SLSH' ? 'SL.Sh ${p.amountLocal.round()}' : '\$${p.amountUsd.toStringAsFixed(2)}'} · ${p.status.toUpperCase()}',
+                ),
+            ],
+          ),
+        ],
       ],
     );
   }

@@ -1,4 +1,5 @@
 from app.db.base import Base
+from app.db.models.billing import PaymentRequest, Subscription
 from app.db.models.book import Book, Page
 from app.db.models.chat import ChatMessage, ChatThread
 from app.db.models.exam import Exam, ExamAttempt, Question
@@ -16,4 +17,6 @@ __all__ = [
     "ExamAttempt",
     "ChatThread",
     "ChatMessage",
+    "Subscription",
+    "PaymentRequest",
 ]

@@ -21,7 +21,14 @@ from app.schemas.chat import (
     ThreadRenameRequest,
     ThreadSummaryResponse,
 )
+from app.services.billing_service import (
+    ChatEntitlement,
+    EntitlementError,
+    check_chat_entitlement,
+    record_chat_usage,
+)
 from app.services.gemini_service import (
+    GeminiRateLimitError,
     build_system_instruction,
     generate_thread_title,
     stream_gemini_chat,
@@ -212,9 +219,25 @@ async def stream_chat(
         grade = data.grade
         greeting_only = (not data.images_base64) and is_greeting_only(data.message)
 
+        entitlement: ChatEntitlement | None = None
         if user_id is not None and async_session_factory is not None:
             try:
                 async with async_session_factory() as db:
+                    try:
+                        entitlement = await check_chat_entitlement(
+                            db, user_id, has_images=bool(data.images_base64)
+                        )
+                    except EntitlementError as ent_err:
+                        yield _sse_event(
+                            "error",
+                            {
+                                "code": ent_err.code,
+                                "message": ent_err.message,
+                                "retry_after_seconds": ent_err.retry_after_seconds,
+                            },
+                        )
+                        return
+
                     user_res = await db.execute(select(User).where(User.id == user_id))
                     current_user = user_res.scalar_one_or_none()
                     if current_user is not None:
@@ -288,21 +311,54 @@ async def stream_chat(
         )
 
         collected_chunks: list[str] = []
+        usage_out: dict[str, int] = {"prompt_tokens": 0, "output_tokens": 0}
         try:
             async for chunk in stream_gemini_chat(
                 message=data.message,
                 history=history_dicts,
                 images_base64=data.images_base64,
                 system_instruction=system_instruction,
+                api_key_override=entitlement.api_key if entitlement else None,
+                candidate_keys=entitlement.candidate_keys if entitlement else None,
+                model_override=entitlement.model_name if entitlement else None,
+                max_output_tokens=entitlement.max_output_tokens if entitlement else 2048,
+                is_free_trial=entitlement.is_free_trial if entitlement else False,
+                usage_out=usage_out,
             ):
                 collected_chunks.append(chunk)
                 yield _sse_event("delta", {"text": chunk})
+        except GeminiRateLimitError as rl_exc:
+            yield _sse_event(
+                "error",
+                {
+                    "code": "trial_pool_busy",
+                    "message": (
+                        f"Qorshaha bilaashka ah hadda waa mashquul. "
+                        f"Fadlan sug {rl_exc.retry_after_seconds} ilbiriqsi."
+                    ),
+                    "retry_after_seconds": rl_exc.retry_after_seconds,
+                },
+            )
+            return
         except Exception as exc:
             logger.error("Gemini streaming failed: %s", exc)
             yield _sse_event("error", {"message": "AI response interrupted. Please try again."})
             return
 
         full_text = "".join(collected_chunks).strip()
+        if user_id is not None and full_text and async_session_factory is not None:
+            try:
+                async with async_session_factory() as db:
+                    await record_chat_usage(
+                        db,
+                        user_id,
+                        prompt_tokens=usage_out.get("prompt_tokens", 0),
+                        output_tokens=usage_out.get("output_tokens", 0),
+                        model_name=entitlement.model_name if entitlement else "gemini-3.5-flash-lite",
+                    )
+            except Exception as exc:
+                logger.warning("Failed to record chat usage: %s", exc)
+
         if thread_id is not None and full_text and async_session_factory is not None:
             try:
                 async with async_session_factory() as db:

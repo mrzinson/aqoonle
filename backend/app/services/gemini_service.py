@@ -6,8 +6,15 @@ from typing import Any
 import httpx
 
 from app.core.config import get_settings
+from app.services.billing_service import free_trial_pool
 
 _PROMPT_PATH = Path(__file__).resolve().parents[1] / "prompts" / "tutor.md"
+
+
+class GeminiRateLimitError(RuntimeError):
+    def __init__(self, retry_after_seconds: int = 15) -> None:
+        self.retry_after_seconds = retry_after_seconds
+        super().__init__(f"Free trial pool busy; retry in {retry_after_seconds}s.")
 
 
 def load_tutor_prompt() -> str:
@@ -48,25 +55,36 @@ async def stream_gemini_chat(
     history: list[dict[str, str]],
     images_base64: list[str],
     system_instruction: str,
+    api_key_override: str | None = None,
+    candidate_keys: list[str] | None = None,
+    model_override: str | None = None,
+    max_output_tokens: int = 2048,
+    is_free_trial: bool = False,
+    usage_out: dict[str, int] | None = None,
 ) -> AsyncIterator[str]:
     """
     Streams text chunks asynchronously from Gemini REST SSE API.
-    Supports text + up to 5 inline JPEG/PNG images.
+    Supports text + up to 5 inline JPEG/PNG images, key rotation for free trial,
+    and usageMetadata reporting.
     """
     settings = get_settings()
-    api_key = settings.GEMINI_API_KEY
-    if not api_key:
+    keys_to_try = list(candidate_keys or [])
+    if api_key_override and api_key_override not in keys_to_try:
+        keys_to_try.insert(0, api_key_override)
+    if not keys_to_try and settings.GEMINI_API_KEY:
+        keys_to_try = [settings.GEMINI_API_KEY]
+    if not keys_to_try:
         raise RuntimeError("GEMINI_API_KEY is not configured in .env")
 
-    model = settings.GEMINI_CHAT_MODEL or "gemini-2.5-flash"
+    model = model_override or settings.GEMINI_CHAT_MODEL or "gemini-2.5-flash"
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/"
         f"{model}:streamGenerateContent"
     )
 
     contents: list[dict[str, Any]] = []
-    # Keep sliding window of last 12 turns for speed and token efficiency
-    for turn in history[-12:]:
+    # Keep sliding window of last 8 turns for speed and token efficiency
+    for turn in history[-8:]:
         role = "model" if turn.get("role") == "assistant" else "user"
         text = (turn.get("content") or "").strip()
         if text:
@@ -98,42 +116,55 @@ async def stream_gemini_chat(
         "contents": contents,
         "generationConfig": {
             "temperature": 0.7,
-            "maxOutputTokens": 2048,
+            "maxOutputTokens": max_output_tokens,
         },
     }
 
     async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0)) as client:
-        async with client.stream(
-            "POST",
-            url,
-            params={"alt": "sse", "key": api_key},
-            json=payload,
-        ) as response:
-            if response.status_code != 200:
-                body = await response.aread()
-                raise RuntimeError(
-                    f"Gemini API error ({response.status_code}): {body.decode('utf-8', errors='ignore')[:240]}"
-                )
-
-            async for raw_line in response.aiter_lines():
-                line = raw_line.strip()
-                if not line.startswith("data:"):
-                    continue
-                data_str = line[5:].strip()
-                if not data_str or data_str == "[DONE]":
-                    continue
-                try:
-                    chunk = json.loads(data_str)
-                    candidates = chunk.get("candidates") or []
-                    if not candidates:
+        for idx, active_key in enumerate(keys_to_try):
+            async with client.stream(
+                "POST",
+                url,
+                params={"alt": "sse", "key": active_key},
+                json=payload,
+            ) as response:
+                if response.status_code == 429:
+                    if is_free_trial:
+                        free_trial_pool.mark_rate_limited(active_key, cooldown_seconds=45)
+                    if idx < len(keys_to_try) - 1:
                         continue
-                    parts = (candidates[0].get("content") or {}).get("parts") or []
-                    for part in parts:
-                        text = part.get("text")
-                        if text:
-                            yield text
-                except (ValueError, KeyError, IndexError, TypeError):
-                    continue
+                    raise GeminiRateLimitError(retry_after_seconds=15)
+
+                if response.status_code != 200:
+                    body = await response.aread()
+                    raise RuntimeError(
+                        f"Gemini API error ({response.status_code}): {body.decode('utf-8', errors='ignore')[:240]}"
+                    )
+
+                async for raw_line in response.aiter_lines():
+                    line = raw_line.strip()
+                    if not line.startswith("data:"):
+                        continue
+                    data_str = line[5:].strip()
+                    if not data_str or data_str == "[DONE]":
+                        continue
+                    try:
+                        chunk = json.loads(data_str)
+                        meta = chunk.get("usageMetadata")
+                        if isinstance(meta, dict) and usage_out is not None:
+                            usage_out["prompt_tokens"] = int(meta.get("promptTokenCount") or 0)
+                            usage_out["output_tokens"] = int(meta.get("candidatesTokenCount") or 0)
+                        candidates = chunk.get("candidates") or []
+                        if not candidates:
+                            continue
+                        parts = (candidates[0].get("content") or {}).get("parts") or []
+                        for part in parts:
+                            text = part.get("text")
+                            if text:
+                                yield text
+                    except (ValueError, KeyError, IndexError, TypeError):
+                        continue
+                return
 
 
 async def generate_thread_title(user_message: str, ai_reply: str) -> str:

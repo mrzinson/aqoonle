@@ -17,6 +17,8 @@ class ChatStreamEvent {
   final String? phase;
   final int? threadId;
   final String? title;
+  final String? errorCode;
+  final int retryAfterSeconds;
 
   const ChatStreamEvent({
     required this.type,
@@ -24,6 +26,8 @@ class ChatStreamEvent {
     this.phase,
     this.threadId,
     this.title,
+    this.errorCode,
+    this.retryAfterSeconds = 0,
   });
 }
 
@@ -137,6 +141,9 @@ class ChatApiService {
               yield ChatStreamEvent(
                 type: 'error',
                 text: parsed['message'] as String?,
+                errorCode: parsed['code'] as String?,
+                retryAfterSeconds:
+                    (parsed['retry_after_seconds'] as num?)?.toInt() ?? 0,
               );
             }
           } catch (_) {

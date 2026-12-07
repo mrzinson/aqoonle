@@ -1,0 +1,210 @@
+import logging
+from datetime import UTC, datetime
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from sqlalchemy import desc, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.v1.auth import get_current_user
+from app.core.config import get_settings
+from app.db.models.billing import PaymentRequest
+from app.db.models.user import User
+from app.db.session import get_db
+from app.schemas.billing import (
+    BillingStatusResponse,
+    PaymentRequestResponse,
+    PaymentSubmitRequest,
+)
+from app.services.billing_service import (
+    activate_paid_plan,
+    build_billing_snapshot,
+    compute_ussd_and_amount,
+    get_or_create_subscription,
+)
+from app.services.telegram_billing_bot import (
+    answer_and_update_telegram_callback,
+    send_payment_approval_message,
+)
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/billing", tags=["Billing & Plans"])
+
+
+@router.get("/status", response_model=BillingStatusResponse)
+async def get_billing_status(
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    sub = await get_or_create_subscription(db, current_user.id)
+    snapshot = build_billing_snapshot(sub)
+
+    latest_res = await db.execute(
+        select(PaymentRequest)
+        .where(PaymentRequest.user_id == current_user.id)
+        .order_by(desc(PaymentRequest.id))
+        .limit(1)
+    )
+    latest_payment = latest_res.scalar_one_or_none()
+    snapshot["latest_payment"] = (
+        PaymentRequestResponse.model_validate(latest_payment) if latest_payment else None
+    )
+    return BillingStatusResponse(**snapshot)
+
+
+@router.get("/payments", response_model=list[PaymentRequestResponse])
+async def list_my_payments(
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    res = await db.execute(
+        select(PaymentRequest)
+        .where(PaymentRequest.user_id == current_user.id)
+        .order_by(desc(PaymentRequest.id))
+        .limit(15)
+    )
+    return list(res.scalars().all())
+
+
+@router.post("/payments", response_model=PaymentRequestResponse, status_code=status.HTTP_201_CREATED)
+async def submit_manual_payment(
+    data: PaymentSubmitRequest,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    try:
+        receiver_phone, amount_usd, amount_local, ussd_code = compute_ussd_and_amount(
+            data.plan, data.provider, data.currency
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+    payment = PaymentRequest(
+        user_id=current_user.id,
+        plan=data.plan,
+        provider=data.provider,
+        currency=data.currency,
+        amount_usd=amount_usd,
+        amount_local=amount_local,
+        sender_phone=data.sender_phone.strip(),
+        receiver_phone=receiver_phone,
+        ussd_code=ussd_code,
+        status="pending",
+    )
+    db.add(payment)
+    await db.commit()
+    await db.refresh(payment)
+
+    tg_msg_id = await send_payment_approval_message(
+        payment_id=payment.id,
+        student_name=current_user.name or "Student",
+        student_contact=current_user.phone or current_user.email or f"user#{current_user.id}",
+        plan=payment.plan,
+        provider=payment.provider,
+        currency=payment.currency,
+        amount_usd=payment.amount_usd,
+        amount_local=payment.amount_local,
+        sender_phone=payment.sender_phone,
+        receiver_phone=payment.receiver_phone,
+    )
+    if tg_msg_id is not None:
+        payment.telegram_message_id = tg_msg_id
+        await db.commit()
+        await db.refresh(payment)
+
+    return payment
+
+
+@router.post("/telegram/webhook")
+async def telegram_billing_webhook(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    x_telegram_bot_api_secret_token: Annotated[str | None, Header()] = None,
+):
+    """Handles Approve / Reject inline button callbacks from the admin Telegram bot."""
+    settings = get_settings()
+    if settings.TELEGRAM_WEBHOOK_SECRET:
+        if x_telegram_bot_api_secret_token != settings.TELEGRAM_WEBHOOK_SECRET:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid Telegram secret.")
+
+    payload: dict[str, Any] = await request.json()
+    cq = payload.get("callback_query")
+    if not isinstance(cq, dict):
+        return {"ok": True}
+
+    cq_id = str(cq.get("id") or "")
+    data_str = str(cq.get("data") or "")
+    msg_obj = cq.get("message") or {}
+    chat_id = (msg_obj.get("chat") or {}).get("id")
+    message_id = msg_obj.get("message_id")
+
+    if ":" not in data_str:
+        return {"ok": True}
+    action, raw_id = data_str.split(":", 1)
+    try:
+        payment_id = int(raw_id)
+    except ValueError:
+        return {"ok": True}
+
+    res = await db.execute(select(PaymentRequest).where(PaymentRequest.id == payment_id))
+    payment = res.scalar_one_or_none()
+    if payment is None:
+        await answer_and_update_telegram_callback(
+            callback_query_id=cq_id,
+            chat_id=chat_id,
+            message_id=message_id,
+            alert_text="Payment request not found.",
+        )
+        return {"ok": True}
+
+    if payment.status != "pending":
+        await answer_and_update_telegram_callback(
+            callback_query_id=cq_id,
+            chat_id=chat_id,
+            message_id=message_id,
+            alert_text=f"Already {payment.status}.",
+        )
+        return {"ok": True}
+
+    if action == "approve":
+        await activate_paid_plan(db, payment.user_id, payment.plan)
+        payment.status = "approved"
+        payment.reviewed_at = datetime.now(UTC)
+        payment.admin_note = "Qorshahaaga si guul leh ayaa loo furay!"
+        await db.commit()
+
+        await answer_and_update_telegram_callback(
+            callback_query_id=cq_id,
+            chat_id=chat_id,
+            message_id=message_id,
+            alert_text=f"✅ Approved #{payment.id}",
+            updated_text=(
+                f"✅ <b>APPROVED — Request #{payment.id}</b>\n"
+                f"Plan: <b>{payment.plan.upper()}</b> (${payment.amount_usd:.2f})\n"
+                f"Sender: <code>{payment.sender_phone}</code>"
+            ),
+        )
+    elif action == "reject":
+        payment.status = "rejected"
+        payment.reviewed_at = datetime.now(UTC)
+        payment.admin_note = (
+            "Lacagta lagaama hayo, fadlan soo dir ama la xidhiidh caawinta."
+        )
+        await db.commit()
+
+        await answer_and_update_telegram_callback(
+            callback_query_id=cq_id,
+            chat_id=chat_id,
+            message_id=message_id,
+            alert_text=f"❌ Rejected #{payment.id}",
+            updated_text=(
+                f"❌ <b>REJECTED — Request #{payment.id}</b>\n"
+                f"Plan: <b>{payment.plan.upper()}</b> (${payment.amount_usd:.2f})\n"
+                f"Sender: <code>{payment.sender_phone}</code>"
+            ),
+        )
+
+    return {"ok": True}

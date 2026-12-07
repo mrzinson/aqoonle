@@ -12,6 +12,8 @@ import '../../../../core/storage/session_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../billing/domain/billing_models.dart';
+import '../../../billing/presentation/billing_provider.dart';
 
 /// Displays an iOS-style animated frosted overflow menu anchored at the top-right.
 Future<void> showChatOverflowMenu({
@@ -49,6 +51,7 @@ class _ChatOverflowOverlay extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final student = ref.watch(studentProvider);
+    final billing = ref.watch(billingProvider);
     final notifier = ref.read(studentProvider.notifier);
     final strings = AppStrings(student.language);
     final isDark = AppColors.isDark(context);
@@ -107,14 +110,19 @@ class _ChatOverflowOverlay extends ConsumerWidget {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          // 1. Animated Usage Percentage Box
+                          // 1. Live Billing & Usage Card (taps -> Billing & Plan)
                           Padding(
                             padding: const EdgeInsets.all(AppSpacing.s12),
-                            child: _UsageMeterBox(
-                              used: student.dailyQueriesUsed,
-                              limit: student.dailyQueriesLimit,
-                              percent: student.usagePercent,
-                              strings: strings,
+                            child: GestureDetector(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                Navigator.of(context).pop();
+                                context.push(AppRoutes.billing);
+                              },
+                              child: _UsageMeterBox(
+                                billing: billing,
+                                strings: strings,
+                              ),
                             ),
                           ),
                           Container(
@@ -235,15 +243,11 @@ class _ChatOverflowOverlay extends ConsumerWidget {
 }
 
 class _UsageMeterBox extends StatelessWidget {
-  final int used;
-  final int limit;
-  final double percent;
+  final BillingStatusModel billing;
   final AppStrings strings;
 
   const _UsageMeterBox({
-    required this.used,
-    required this.limit,
-    required this.percent,
+    required this.billing,
     required this.strings,
   });
 
@@ -251,7 +255,10 @@ class _UsageMeterBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = AppColors.primary(context);
     final isDark = AppColors.isDark(context);
-    final remaining = (limit - used).clamp(0, limit);
+    final isFree = billing.plan == 'free_trial';
+    final percent = (billing.remainingPercent / 100.0).clamp(0.0, 1.0);
+    final trialLeft =
+        (billing.trialDailyLimit - billing.trialMessagesUsedToday).clamp(0, 99);
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -311,19 +318,32 @@ class _UsageMeterBox extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          strings.usageToday,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.label(context),
-                          ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${billing.planName} Plan',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.label(context),
+                                ),
+                              ),
+                            ),
+                            Icon(
+                              CupertinoIcons.chevron_forward,
+                              size: 13,
+                              color: AppColors.tertiaryLabel(context),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '$used / $limit ${strings.questionsToday}',
+                          isFree
+                              ? '${billing.trialMessagesUsedToday} / ${billing.trialDailyLimit} ${strings.questionsToday}'
+                              : '\$${billing.remainingUsd.toStringAsFixed(2)} / \$${billing.planPriceUsd.toStringAsFixed(2)} haray',
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w500,
@@ -369,7 +389,11 @@ class _UsageMeterBox extends StatelessWidget {
                 children: [
                   Flexible(
                     child: Text(
-                      '${strings.usedLabel}: $used',
+                      isFree
+                          ? '$trialLeft haray maanta'
+                          : billing.isExpired
+                              ? 'Dhacay'
+                              : '${billing.daysLeft} maalmood haray',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -380,7 +404,7 @@ class _UsageMeterBox extends StatelessWidget {
                   ),
                   const SizedBox(width: AppSpacing.s8),
                   Text(
-                    '$remaining ${strings.leftLabel}',
+                    isFree ? 'Upgrade →' : 'Manage →',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,

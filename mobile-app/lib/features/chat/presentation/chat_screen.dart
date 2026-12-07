@@ -15,6 +15,7 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../shared/widgets/ios_glass_pill.dart';
 import '../../../../shared/widgets/telegram_wallpaper.dart';
+import '../../billing/presentation/billing_provider.dart';
 import '../data/chat_api_service.dart';
 import '../domain/chat_message.dart';
 import 'widgets/chat_input_bar.dart';
@@ -42,6 +43,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   int? _oldestBackendId;
   int? _activeBackendThreadId;
   Timer? _revealTimer;
+  Timer? _busyCountdownTimer;
+  int _busySecondsLeft = 0;
 
   @override
   void initState() {
@@ -59,6 +62,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   @override
   void dispose() {
     _revealTimer?.cancel();
+    _busyCountdownTimer?.cancel();
     _scrollController.removeListener(_onScroll);
     _sidebarController.dispose();
     _scrollController.dispose();
@@ -431,7 +435,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             _activeBackendThreadId = event.threadId;
             doneTitle = event.title;
           }
+          ref.read(billingProvider.notifier).refresh();
         } else if (event.type == 'error') {
+          if (event.errorCode == 'trial_pool_busy') {
+            _startTrialBusyCountdown(
+              event.retryAfterSeconds > 0 ? event.retryAfterSeconds : 15,
+              () => _handleSendMessage(text,
+                  images: images, resendMessageId: userMsgId),
+            );
+          } else if (event.errorCode == 'trial_limit_reached' ||
+              event.errorCode == 'trial_no_images' ||
+              event.errorCode == 'plan_expired' ||
+              event.errorCode == 'balance_exhausted') {
+            _showUpgradePrompt(event.text ?? 'Fadlan qorshe cusub dooro.');
+          }
           throw ApiFailure(event.text ?? 'AI error. Please try again.');
         }
       }
@@ -520,6 +537,49 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         _isGenerating = false;
       });
     }
+  }
+
+  void _startTrialBusyCountdown(int seconds, VoidCallback onRetry) {
+    _busyCountdownTimer?.cancel();
+    setState(() => _busySecondsLeft = seconds);
+    _busyCountdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_busySecondsLeft <= 1) {
+        timer.cancel();
+        setState(() => _busySecondsLeft = 0);
+        onRetry();
+      } else {
+        setState(() => _busySecondsLeft -= 1);
+      }
+    });
+  }
+
+  void _showUpgradePrompt(String message) {
+    if (!mounted) return;
+    showCupertinoDialog<void>(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: const Text('Qorshahaaga Cusboonaysii'),
+        content: Text(message),
+        actions: [
+          CupertinoDialogAction(
+            child: const Text('Hadhow'),
+            onPressed: () => Navigator.of(ctx).pop(),
+          ),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            child: const Text('Dooro Qorshe'),
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              context.push(AppRoutes.billing);
+            },
+          ),
+        ],
+      ),
+    );
   }
 
   void _handleSourceTap(BookSource source) {
@@ -668,15 +728,76 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               ),
             ),
 
-            // Floating Pill Input Bar at Bottom
+            // Floating Pill Input Bar at Bottom (+ Free Trial busy countdown banner)
             Positioned(
               left: 0,
               right: 0,
               bottom: 0,
-              child: ChatInputBar(
-                isGenerating: _isGenerating,
-                onSend: (text, images) =>
-                    _handleSendMessage(text, images: images),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_busySecondsLeft > 0)
+                    Container(
+                      margin: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.s16,
+                        vertical: AppSpacing.s8,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.s16,
+                        vertical: AppSpacing.s12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.cardBackground(context),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: AppColors.warning.withValues(alpha: 0.55),
+                          width: 0.8,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const CupertinoActivityIndicator(radius: 8),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Free Trial waa mashquul · Dib u dirid: ${_busySecondsLeft}s',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
+                                color: AppColors.label(context),
+                              ),
+                            ),
+                          ),
+                          CupertinoButton(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            color: AppColors.primary(context),
+                            borderRadius: BorderRadius.circular(10),
+                            onPressed: () {
+                              _busyCountdownTimer?.cancel();
+                              setState(() => _busySecondsLeft = 0);
+                              context.push(AppRoutes.billing);
+                            },
+                            child: const Text(
+                              'Upgrade',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: CupertinoColors.white,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ChatInputBar(
+                    isGenerating: _isGenerating,
+                    onSend: (text, images) =>
+                        _handleSendMessage(text, images: images),
+                  ),
+                ],
               ),
             ),
 

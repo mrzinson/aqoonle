@@ -40,3 +40,5 @@ class User(Base):
     # Relationships
     chat_threads = relationship("ChatThread", back_populates="user", cascade="all, delete-orphan")
     exam_attempts = relationship("ExamAttempt", back_populates="user", cascade="all, delete-orphan")
+    subscription = relationship("Subscription", back_populates="user", uselist=False, cascade="all, delete-orphan")
+    payment_requests = relationship("PaymentRequest", back_populates="user", cascade="all, delete-orphan")

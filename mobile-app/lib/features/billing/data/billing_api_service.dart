@@ -1,0 +1,207 @@
+import 'package:dio/dio.dart';
+
+import '../../../../core/network/auth_api_service.dart';
+import '../domain/billing_models.dart';
+
+class BillingPlanSpec {
+  final String id;
+  final String name;
+  final double priceUsd;
+  final String periodLabel;
+  final String summary;
+  final List<String> features;
+
+  const BillingPlanSpec({
+    required this.id,
+    required this.name,
+    required this.priceUsd,
+    required this.periodLabel,
+    required this.summary,
+    required this.features,
+  });
+}
+
+class PaymentProviderSpec {
+  final String id;
+  final String label;
+  final String receiverPhone;
+  final bool supportsShilling;
+
+  const PaymentProviderSpec({
+    required this.id,
+    required this.label,
+    required this.receiverPhone,
+    required this.supportsShilling,
+  });
+}
+
+class BillingApiService {
+  BillingApiService._();
+  static final BillingApiService instance = BillingApiService._();
+
+  static const int slshRate = 14000;
+
+  static const List<BillingPlanSpec> plans = [
+    BillingPlanSpec(
+      id: 'starter',
+      name: 'Starter',
+      priceUsd: 0.50,
+      periodLabel: '7 maalmood',
+      summary: 'AI Study Chat oo keliya (Weekly)',
+      features: [
+        'AI Study Chat + Sawirro',
+        'Jawaabo degdeg ah',
+        'Shaqeeya 7 maalmood',
+      ],
+    ),
+    BillingPlanSpec(
+      id: 'plus',
+      name: 'Plus',
+      priceUsd: 2.00,
+      periodLabel: '30 maalmood',
+      summary: 'Chat + Ask AI (Books & Past Exams)',
+      features: [
+        'AI Study Chat + Sawirro',
+        'Ask AI gudaha Books & Past Exams',
+        'Shaqeeya 30 maalmood',
+      ],
+    ),
+    BillingPlanSpec(
+      id: 'pro',
+      name: 'Pro',
+      priceUsd: 5.00,
+      periodLabel: '30 maalmood',
+      summary: 'Model tayo sare leh + Wax walba',
+      features: [
+        'Wax walba oo Plus ku jira',
+        'AI tayo & caqli sare leh',
+        'Mudnaanta koowaad (Priority)',
+      ],
+    ),
+  ];
+
+  static const List<PaymentProviderSpec> providers = [
+    PaymentProviderSpec(
+      id: 'zaad',
+      label: 'Zaad',
+      receiverPhone: '637930329',
+      supportsShilling: true,
+    ),
+    PaymentProviderSpec(
+      id: 'edahab',
+      label: 'eDahab',
+      receiverPhone: '659119779',
+      supportsShilling: true,
+    ),
+    PaymentProviderSpec(
+      id: 'evc_plus',
+      label: 'EVC Plus',
+      receiverPhone: '637930329',
+      supportsShilling: false,
+    ),
+  ];
+
+  static String buildUssdCode({
+    required double priceUsd,
+    required String providerId,
+    required String currency,
+  }) {
+    final isSlsh = currency == 'SLSH';
+    final amountStr = isSlsh
+        ? '${(priceUsd * slshRate).round()}'
+        : (priceUsd == priceUsd.roundToDouble()
+            ? '${priceUsd.toInt()}'
+            : priceUsd.toString());
+
+    switch (providerId) {
+      case 'zaad':
+        return isSlsh
+            ? '*220*637930329*$amountStr#'
+            : '*880*637930329*$amountStr#';
+      case 'edahab':
+        return isSlsh
+            ? '*770*659119779*$amountStr#'
+            : '*110*659119779*$amountStr#';
+      case 'evc_plus':
+      default:
+        return '*712*637930329*$amountStr#';
+    }
+  }
+
+  Dio _buildDio(String? token) => Dio(
+        BaseOptions(
+          baseUrl: AuthApiService.baseUrl,
+          connectTimeout: const Duration(seconds: 10),
+          receiveTimeout: const Duration(seconds: 15),
+          headers: {
+            'Content-Type': 'application/json',
+            if (token != null && token.isNotEmpty)
+              'Authorization': 'Bearer $token',
+          },
+        ),
+      );
+
+  Future<BillingStatusModel> fetchStatus() async {
+    if (!AuthApiService.isConfigured) {
+      return BillingStatusModel.previewFallback;
+    }
+    final token = await AuthApiService.instance.getToken();
+    if (token == null || token.isEmpty) {
+      return BillingStatusModel.previewFallback;
+    }
+    final dio = _buildDio(token);
+    try {
+      final res = await dio.get<Map<String, dynamic>>('/v1/billing/status');
+      if (res.data != null) {
+        return BillingStatusModel.fromJson(res.data!);
+      }
+    } catch (_) {}
+    return BillingStatusModel.previewFallback;
+  }
+
+  Future<List<PaymentRequestModel>> fetchPayments() async {
+    if (!AuthApiService.isConfigured) return const [];
+    final token = await AuthApiService.instance.getToken();
+    if (token == null || token.isEmpty) return const [];
+    final dio = _buildDio(token);
+    try {
+      final res = await dio.get<List<dynamic>>('/v1/billing/payments');
+      return (res.data ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(PaymentRequestModel.fromJson)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<PaymentRequestModel> submitPayment({
+    required String plan,
+    required String provider,
+    required String currency,
+    required String senderPhone,
+  }) async {
+    final token = await AuthApiService.instance.getToken();
+    if (token == null || token.isEmpty) {
+      throw const ApiFailure('Fadlan marka hore gal akoonkaaga.');
+    }
+    final dio = _buildDio(token);
+    try {
+      final res = await dio.post<Map<String, dynamic>>(
+        '/v1/billing/payments',
+        data: {
+          'plan': plan,
+          'provider': provider,
+          'currency': currency,
+          'sender_phone': senderPhone.trim(),
+        },
+      );
+      return PaymentRequestModel.fromJson(res.data ?? const {});
+    } on DioException catch (e) {
+      final detail = e.response?.data is Map<String, dynamic>
+          ? (e.response!.data['detail'] as String?)
+          : null;
+      throw ApiFailure(detail ?? 'Dalabka lama diri karin. Dib iskugu day.');
+    }
+  }
+}

@@ -39,7 +39,16 @@ class Settings(BaseSettings):
     # Google Gemini API
     GEMINI_API_KEY: str | None = None
     GEMINI_CHAT_MODEL: str = "gemini-3.5-flash-lite"
+    GEMINI_PRO_MODEL: str = "gemini-2.5-flash"
     GEMINI_EMBED_MODEL: str = "text-embedding-004"
+    GEMINI_FREE_TRIAL_KEYS: str = ""
+    FREE_TRIAL_DAILY_LIMIT: int = 5
+
+    # Telegram Admin Billing Bot & Support
+    TELEGRAM_BOT_TOKEN: str | None = None
+    TELEGRAM_ADMIN_CHAT_ID: str | None = None
+    TELEGRAM_WEBHOOK_SECRET: str | None = None
+    SUPPORT_WHATSAPP_NUMBER: str = "+252637930329"
 
     # Qdrant Cloud
     QDRANT_URL: str | None = None
@@ -68,6 +77,10 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.APP_ENV.lower() == "production"
+
+    @property
+    def free_trial_api_keys(self) -> list[str]:
+        return [k.strip() for k in self.GEMINI_FREE_TRIAL_KEYS.split(",") if k.strip()]
 
     @property
     def cors_origins(self) -> list[str]:
