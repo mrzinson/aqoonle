@@ -6,6 +6,7 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../shared/widgets/aqoonle_logo.dart';
 import '../../../../shared/widgets/ios_buttons.dart';
 
 class OnboardingScreen extends StatefulWidget {
@@ -170,28 +171,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Container(
-                                    width: 62,
-                                    height: 62,
-                                    decoration: ShapeDecoration(
-                                      color: accent,
-                                      shape: AppSpacing.continuousShape(18),
-                                      shadows: [
-                                        BoxShadow(
-                                          color: accent.withValues(alpha: 0.25),
-                                          blurRadius: 22,
-                                          offset: const Offset(0, 8),
-                                        ),
-                                      ],
-                                    ),
-                                    child: const Center(
-                                      child: Icon(
-                                        CupertinoIcons.book_fill,
-                                        color: CupertinoColors.white,
-                                        size: 29,
-                                      ),
-                                    ),
-                                  ),
+                                  const AqoonleLogo(size: 62, radius: 18),
                                   const SizedBox(height: AppSpacing.s20),
                                   Text(
                                     'Your Official\nCurriculum, Made Clear',

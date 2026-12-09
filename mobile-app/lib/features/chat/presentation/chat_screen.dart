@@ -13,6 +13,7 @@ import '../../../../core/storage/session_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../shared/widgets/aqoonle_logo.dart';
 import '../../../../shared/widgets/ios_glass_pill.dart';
 import '../../../../shared/widgets/telegram_wallpaper.dart';
 import '../../billing/presentation/billing_provider.dart';
@@ -809,81 +810,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         ],
                       ),
                     ),
-                  if (isQuotaBlocked)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.s16,
-                        0,
-                        AppSpacing.s16,
-                        AppSpacing.s8,
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(20),
-                        child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                          child: Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.s16,
-                              vertical: AppSpacing.s12,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.glassFill(context),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: AppColors.primary(context)
-                                    .withValues(alpha: 0.35),
-                                width: 0.8,
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  CupertinoIcons.lock_circle_fill,
-                                  size: 22,
-                                  color: AppColors.primary(context),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    isFreeExhausted
-                                        ? 'Fariimaha bilaashka ah ee maanta way dhammaadeen (${billing.trialMessagesUsedToday}/${billing.trialDailyLimit}). Barri sug ama qorshe ku shubo.'
-                                        : 'Qorshahaagu wuu dhammaaday. Cusboonaysii si aad u sii wadato.',
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w500,
-                                      height: 1.35,
-                                      color: AppColors.label(context),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                CupertinoButton(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 7,
-                                  ),
-                                  color: AppColors.primary(context),
-                                  borderRadius: BorderRadius.circular(12),
-                                  onPressed: () =>
-                                      context.push(AppRoutes.billing),
-                                  child: Text(
-                                    isFreeExhausted
-                                        ? 'Ku shubo'
-                                        : 'Cusboonaysii',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: CupertinoColors.white,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
                   ChatInputBar(
                     isGenerating: _isGenerating,
                     isQuotaBlocked: isQuotaBlocked,
@@ -1003,21 +929,7 @@ class _NewChatWelcomeView extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary(context),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Center(
-                      child: Icon(
-                        CupertinoIcons.book_fill,
-                        color: CupertinoColors.white,
-                        size: 18,
-                      ),
-                    ),
-                  ),
+                  const AqoonleLogo(size: 40, isCircular: true),
                   const SizedBox(height: AppSpacing.s8),
                   Text(
                     '${strings.welcomePrefix}, $studentName',
@@ -1118,24 +1030,7 @@ class _TelegramBrandPill extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: AppColors.primary(context),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Center(
-                    child: Text(
-                      'A',
-                      style: TextStyle(
-                        color: CupertinoColors.white,
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
+                const AqoonleLogo(size: 32, isCircular: true),
                 const SizedBox(width: AppSpacing.s8),
                 Flexible(
                   child: Column(

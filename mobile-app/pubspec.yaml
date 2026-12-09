@@ -29,3 +29,5 @@ flutter:
   uses-material-design: false
   assets:
     - assets/images/chat_wallpaper.jpg
+    - assets/images/aqoonle_logo_dark.png
+    - assets/images/aqoonle_logo_light.png

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../shared/widgets/aqoonle_logo.dart';
 import '../../../../shared/widgets/ios_grouped_card.dart';
 
 enum AuthMethod { phone, email }
@@ -21,33 +22,10 @@ class AuthBrandHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppColors.primary(context);
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 54,
-          height: 54,
-          decoration: ShapeDecoration(
-            color: accent,
-            shape: AppSpacing.continuousShape(16),
-            shadows: [
-              BoxShadow(
-                color: accent.withValues(alpha: 0.24),
-                blurRadius: 18,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: const Center(
-            child: Icon(
-              CupertinoIcons.book_fill,
-              color: CupertinoColors.white,
-              size: 26,
-            ),
-          ),
-        ),
+        const AqoonleLogo(size: 56, radius: 16),
         const SizedBox(height: AppSpacing.s20),
         Text(
           title,

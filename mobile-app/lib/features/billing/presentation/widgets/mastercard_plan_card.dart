@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../shared/widgets/aqoonle_logo.dart';
 import '../../domain/billing_models.dart';
 
 /// Animated Mastercard-inspired plan card displaying remaining balance ($ + %)
@@ -72,9 +73,11 @@ class MastercardPlanCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Top row: AQOONLE + Plan badge + Mastercard circles
+          // Top row: AQOONLE logo + Plan badge + Mastercard circles
           Row(
             children: [
+              const AqoonleLogo(size: 28, radius: 8, forceDark: true),
+              const SizedBox(width: 8),
               Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
