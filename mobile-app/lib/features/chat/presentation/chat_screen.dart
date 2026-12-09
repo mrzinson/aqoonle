@@ -320,6 +320,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
     var acknowledgedByServer = false;
     var receivedAnyDelta = false;
+    var suppressFailedUserBubble = false;
     var pendingReveal = '';
     var streamFinished = false;
     String? doneTitle;
@@ -438,6 +439,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ref.read(billingProvider.notifier).refresh();
         } else if (event.type == 'error') {
           if (event.errorCode == 'trial_pool_busy') {
+            suppressFailedUserBubble = true;
             _startTrialBusyCountdown(
               event.retryAfterSeconds > 0 ? event.retryAfterSeconds : 15,
               () => _handleSendMessage(text,
@@ -447,6 +449,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               event.errorCode == 'trial_no_images' ||
               event.errorCode == 'plan_expired' ||
               event.errorCode == 'balance_exhausted') {
+            suppressFailedUserBubble = true;
+            ref.read(billingProvider.notifier).refresh();
             _showUpgradePrompt(event.text ?? 'Fadlan qorshe cusub dooro.');
           }
           throw ApiFailure(event.text ?? 'AI error. Please try again.');
@@ -508,12 +512,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       _revealTimer?.cancel();
       if (!mounted) return;
       setState(() {
-        final uIdx = _messages.indexWhere((m) => m.id == userMsgId);
-        if (uIdx != -1) {
-          _messages[uIdx] = _messages[uIdx].copyWith(
-            sendStatus: MessageSendStatus.failedError,
-            sendErrorText: e.message,
-          );
+        if (suppressFailedUserBubble) {
+          _messages.removeWhere((m) => m.id == userMsgId);
+        } else {
+          final uIdx = _messages.indexWhere((m) => m.id == userMsgId);
+          if (uIdx != -1) {
+            _messages[uIdx] = _messages[uIdx].copyWith(
+              sendStatus: MessageSendStatus.failedError,
+              sendErrorText: e.message,
+            );
+          }
         }
         if (!receivedAnyDelta) {
           _messages.removeWhere((m) => m.id == aiMsgId);
@@ -589,9 +597,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   @override
   Widget build(BuildContext context) {
     final student = ref.watch(studentProvider);
+    final billing = ref.watch(billingProvider);
     final strings = AppStrings(student.language);
     final topPadding = MediaQuery.of(context).padding.top + 68;
     final sidebarWidth = _sidebarWidth(context);
+
+    final isFreeExhausted = billing.plan == 'free_trial' &&
+        billing.trialMessagesUsedToday >= billing.trialDailyLimit;
+    final isPaidBlocked = billing.plan != 'free_trial' && !billing.isActive;
+    final isQuotaBlocked = isFreeExhausted || isPaidBlocked;
+    final quotaMessage = isFreeExhausted
+        ? 'Fariimihii bilaashka ahaa ee maanta way kaa dhammaadeen (${billing.trialMessagesUsedToday}/${billing.trialDailyLimit}). Barri sug si ay dib ugu furmaan, ama u gudub Starter (\$0.50/week)!'
+        : 'Qorshahaagii wuu dhacay ama hadhaagu wuu dhammaaday. Fadlan cusboonaysii si aad u sii wadato!';
 
     return CupertinoPageScaffold(
       child: GestureDetector(
@@ -792,8 +809,85 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         ],
                       ),
                     ),
+                  if (isQuotaBlocked)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.s16,
+                        0,
+                        AppSpacing.s16,
+                        AppSpacing.s8,
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(20),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.s16,
+                              vertical: AppSpacing.s12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.glassFill(context),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: AppColors.primary(context)
+                                    .withValues(alpha: 0.35),
+                                width: 0.8,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  CupertinoIcons.lock_circle_fill,
+                                  size: 22,
+                                  color: AppColors.primary(context),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    isFreeExhausted
+                                        ? 'Fariimaha bilaashka ah ee maanta way dhammaadeen (${billing.trialMessagesUsedToday}/${billing.trialDailyLimit}). Barri sug ama qorshe ku shubo.'
+                                        : 'Qorshahaagu wuu dhammaaday. Cusboonaysii si aad u sii wadato.',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w500,
+                                      height: 1.35,
+                                      color: AppColors.label(context),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                CupertinoButton(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 7,
+                                  ),
+                                  color: AppColors.primary(context),
+                                  borderRadius: BorderRadius.circular(12),
+                                  onPressed: () =>
+                                      context.push(AppRoutes.billing),
+                                  child: Text(
+                                    isFreeExhausted
+                                        ? 'Ku shubo'
+                                        : 'Cusboonaysii',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: CupertinoColors.white,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ChatInputBar(
                     isGenerating: _isGenerating,
+                    isQuotaBlocked: isQuotaBlocked,
+                    onBlockedTap: () => _showUpgradePrompt(quotaMessage),
                     onSend: (text, images) =>
                         _handleSendMessage(text, images: images),
                   ),

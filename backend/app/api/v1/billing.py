@@ -118,23 +118,8 @@ async def submit_manual_payment(
     return payment
 
 
-@router.post("/telegram/webhook")
-async def telegram_billing_webhook(
-    request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
-    x_telegram_bot_api_secret_token: Annotated[str | None, Header()] = None,
-):
-    """Handles Approve / Reject inline button callbacks from the admin Telegram bot."""
-    settings = get_settings()
-    if settings.TELEGRAM_WEBHOOK_SECRET:
-        if x_telegram_bot_api_secret_token != settings.TELEGRAM_WEBHOOK_SECRET:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid Telegram secret.")
-
-    payload: dict[str, Any] = await request.json()
-    cq = payload.get("callback_query")
-    if not isinstance(cq, dict):
-        return {"ok": True}
-
+async def process_telegram_callback(db: AsyncSession, cq: dict[str, Any]) -> None:
+    """Processes a Telegram callback_query (Approve / Reject) for both webhook and dev poller."""
     cq_id = str(cq.get("id") or "")
     data_str = str(cq.get("data") or "")
     msg_obj = cq.get("message") or {}
@@ -142,12 +127,12 @@ async def telegram_billing_webhook(
     message_id = msg_obj.get("message_id")
 
     if ":" not in data_str:
-        return {"ok": True}
+        return
     action, raw_id = data_str.split(":", 1)
     try:
         payment_id = int(raw_id)
     except ValueError:
-        return {"ok": True}
+        return
 
     res = await db.execute(select(PaymentRequest).where(PaymentRequest.id == payment_id))
     payment = res.scalar_one_or_none()
@@ -158,7 +143,7 @@ async def telegram_billing_webhook(
             message_id=message_id,
             alert_text="Payment request not found.",
         )
-        return {"ok": True}
+        return
 
     if payment.status != "pending":
         await answer_and_update_telegram_callback(
@@ -167,7 +152,7 @@ async def telegram_billing_webhook(
             message_id=message_id,
             alert_text=f"Already {payment.status}.",
         )
-        return {"ok": True}
+        return
 
     if action == "approve":
         await activate_paid_plan(db, payment.user_id, payment.plan)
@@ -207,4 +192,21 @@ async def telegram_billing_webhook(
             ),
         )
 
+
+@router.post("/telegram/webhook")
+async def telegram_billing_webhook(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    x_telegram_bot_api_secret_token: Annotated[str | None, Header()] = None,
+):
+    """Handles Approve / Reject inline button callbacks from the admin Telegram bot."""
+    settings = get_settings()
+    if settings.TELEGRAM_WEBHOOK_SECRET:
+        if x_telegram_bot_api_secret_token != settings.TELEGRAM_WEBHOOK_SECRET:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid Telegram secret.")
+
+    payload: dict[str, Any] = await request.json()
+    cq = payload.get("callback_query")
+    if isinstance(cq, dict):
+        await process_telegram_callback(db, cq)
     return {"ok": True}

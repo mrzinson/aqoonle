@@ -223,14 +223,18 @@ class _ChatMessageItemState extends State<ChatMessageItem> {
                     color: AppColors.destructive,
                   ),
                   const SizedBox(width: 4),
-                  Text(
-                    status == MessageSendStatus.failedNoInternet
-                        ? 'No internet'
-                        : (widget.message.sendErrorText ?? 'Failed to send'),
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.destructive,
+                  Flexible(
+                    child: Text(
+                      status == MessageSendStatus.failedNoInternet
+                          ? 'No internet'
+                          : (widget.message.sendErrorText ?? 'Failed to send'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.destructive,
+                      ),
                     ),
                   ),
                   if (widget.onResend != null) ...[

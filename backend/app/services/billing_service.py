@@ -261,7 +261,11 @@ async def check_chat_entitlement(
         if sub.trial_messages_today >= settings.FREE_TRIAL_DAILY_LIMIT:
             raise EntitlementError(
                 code="trial_limit_reached",
-                message="Fariimihii bilaashka ahaa ee maanta way kaa dhammaadeen (5/5). U gudub Starter ($0.50/week)!",
+                message=(
+                    f"Fariimihii bilaashka ahaa ee maanta way kaa dhammaadeen "
+                    f"({settings.FREE_TRIAL_DAILY_LIMIT}/{settings.FREE_TRIAL_DAILY_LIMIT}). "
+                    f"Barri sug si ay dib ugu furmaan, ama u gudub Starter ($0.50/week)!"
+                ),
             )
 
         ready_keys, wait_sec = free_trial_pool.get_available_keys()

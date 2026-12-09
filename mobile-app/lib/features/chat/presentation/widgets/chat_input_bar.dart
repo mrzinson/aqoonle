@@ -14,11 +14,15 @@ import '../../../../core/theme/app_typography.dart';
 class ChatInputBar extends ConsumerStatefulWidget {
   final void Function(String text, List<Uint8List> images) onSend;
   final bool isGenerating;
+  final bool isQuotaBlocked;
+  final VoidCallback? onBlockedTap;
 
   const ChatInputBar({
     super.key,
     required this.onSend,
     this.isGenerating = false,
+    this.isQuotaBlocked = false,
+    this.onBlockedTap,
   });
 
   @override
@@ -56,6 +60,11 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
 
   void _handleSend() {
     if (widget.isGenerating) return;
+    if (widget.isQuotaBlocked) {
+      HapticFeedback.selectionClick();
+      widget.onBlockedTap?.call();
+      return;
+    }
     final text = _controller.text.trim();
     if (text.isEmpty && _attachedImages.isEmpty) return;
 
@@ -373,7 +382,11 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
                         const SizedBox(width: AppSpacing.s4),
                         Builder(
                           builder: (context) {
-                            final canTapSend = _canSend && !widget.isGenerating;
+                            final canTapSend = _canSend &&
+                                !widget.isGenerating &&
+                                !widget.isQuotaBlocked;
+                            final isBlockedTap =
+                                widget.isQuotaBlocked && !widget.isGenerating;
                             return AnimatedScale(
                               scale: canTapSend ? 1.0 : 0.92,
                               duration: const Duration(milliseconds: 160),
@@ -386,14 +399,23 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
                                 color: canTapSend
                                     ? AppColors.primary(context)
                                     : AppColors.separator(context),
-                                onPressed: canTapSend ? _handleSend : null,
+                                onPressed: canTapSend
+                                    ? _handleSend
+                                    : (isBlockedTap
+                                        ? () {
+                                            HapticFeedback.selectionClick();
+                                            widget.onBlockedTap?.call();
+                                          }
+                                        : null),
                                 child: widget.isGenerating
                                     ? const CupertinoActivityIndicator(
                                         radius: 8,
                                       )
                                     : Icon(
-                                        CupertinoIcons.arrow_up,
-                                        size: 19,
+                                        isBlockedTap
+                                            ? CupertinoIcons.lock_fill
+                                            : CupertinoIcons.arrow_up,
+                                        size: isBlockedTap ? 16 : 19,
                                         color: canTapSend
                                             ? CupertinoColors.white
                                             : AppColors.secondaryLabel(context),
