@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     # Google Gemini API
     GEMINI_API_KEY: str | None = None
     GEMINI_CHAT_MODEL: str = "gemini-3.5-flash-lite"
-    GEMINI_PRO_MODEL: str = "gemini-2.5-flash"
+    GEMINI_PRO_MODEL: str = "gemini-3.5-flash-lite"
     GEMINI_EMBED_MODEL: str = "text-embedding-004"
     GEMINI_FREE_TRIAL_KEYS: str = ""
     FREE_TRIAL_DAILY_LIMIT: int = 5

@@ -76,11 +76,8 @@ async def stream_gemini_chat(
     if not keys_to_try:
         raise RuntimeError("GEMINI_API_KEY is not configured in .env")
 
-    model = model_override or settings.GEMINI_CHAT_MODEL or "gemini-2.5-flash"
-    url = (
-        f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{model}:streamGenerateContent"
-    )
+    model = model_override or settings.GEMINI_CHAT_MODEL or "gemini-3.5-flash-lite"
+    fallback_model = settings.GEMINI_CHAT_MODEL or "gemini-3.5-flash-lite"
 
     contents: list[dict[str, Any]] = []
     # Keep sliding window of last 8 turns for speed and token efficiency
@@ -121,50 +118,58 @@ async def stream_gemini_chat(
     }
 
     async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0)) as client:
-        for idx, active_key in enumerate(keys_to_try):
-            async with client.stream(
-                "POST",
-                url,
-                params={"alt": "sse", "key": active_key},
-                json=payload,
-            ) as response:
-                if response.status_code == 429:
-                    if is_free_trial:
-                        free_trial_pool.mark_rate_limited(active_key, cooldown_seconds=45)
-                    if idx < len(keys_to_try) - 1:
-                        continue
-                    raise GeminiRateLimitError(retry_after_seconds=15)
-
-                if response.status_code != 200:
-                    body = await response.aread()
-                    raise RuntimeError(
-                        f"Gemini API error ({response.status_code}): {body.decode('utf-8', errors='ignore')[:240]}"
-                    )
-
-                async for raw_line in response.aiter_lines():
-                    line = raw_line.strip()
-                    if not line.startswith("data:"):
-                        continue
-                    data_str = line[5:].strip()
-                    if not data_str or data_str == "[DONE]":
-                        continue
-                    try:
-                        chunk = json.loads(data_str)
-                        meta = chunk.get("usageMetadata")
-                        if isinstance(meta, dict) and usage_out is not None:
-                            usage_out["prompt_tokens"] = int(meta.get("promptTokenCount") or 0)
-                            usage_out["output_tokens"] = int(meta.get("candidatesTokenCount") or 0)
-                        candidates = chunk.get("candidates") or []
-                        if not candidates:
+        models_to_try = [model] if model == fallback_model else [model, fallback_model]
+        for active_model in models_to_try:
+            url = (
+                f"https://generativelanguage.googleapis.com/v1beta/models/"
+                f"{active_model}:streamGenerateContent"
+            )
+            for idx, active_key in enumerate(keys_to_try):
+                async with client.stream(
+                    "POST",
+                    url,
+                    params={"alt": "sse", "key": active_key},
+                    json=payload,
+                ) as response:
+                    if response.status_code == 404 and active_model != fallback_model:
+                        break
+                    if response.status_code == 429:
+                        if is_free_trial:
+                            free_trial_pool.mark_rate_limited(active_key, cooldown_seconds=45)
+                        if idx < len(keys_to_try) - 1:
                             continue
-                        parts = (candidates[0].get("content") or {}).get("parts") or []
-                        for part in parts:
-                            text = part.get("text")
-                            if text:
-                                yield text
-                    except (ValueError, KeyError, IndexError, TypeError):
-                        continue
-                return
+                        raise GeminiRateLimitError(retry_after_seconds=15)
+
+                    if response.status_code != 200:
+                        body = await response.aread()
+                        raise RuntimeError(
+                            f"Gemini API error ({response.status_code}): {body.decode('utf-8', errors='ignore')[:240]}"
+                        )
+
+                    async for raw_line in response.aiter_lines():
+                        line = raw_line.strip()
+                        if not line.startswith("data:"):
+                            continue
+                        data_str = line[5:].strip()
+                        if not data_str or data_str == "[DONE]":
+                            continue
+                        try:
+                            chunk = json.loads(data_str)
+                            meta = chunk.get("usageMetadata")
+                            if isinstance(meta, dict) and usage_out is not None:
+                                usage_out["prompt_tokens"] = int(meta.get("promptTokenCount") or 0)
+                                usage_out["output_tokens"] = int(meta.get("candidatesTokenCount") or 0)
+                            candidates = chunk.get("candidates") or []
+                            if not candidates:
+                                continue
+                            parts = (candidates[0].get("content") or {}).get("parts") or []
+                            for part in parts:
+                                text = part.get("text")
+                                if text:
+                                    yield text
+                        except (ValueError, KeyError, IndexError, TypeError):
+                            continue
+                    return
 
 
 async def generate_thread_title(user_message: str, ai_reply: str) -> str:
