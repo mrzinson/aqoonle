@@ -220,22 +220,29 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
+  int _planRank(String plan) {
+    switch (plan) {
+      case 'starter':
+        return 1;
+      case 'plus':
+        return 2;
+      case 'pro':
+        return 3;
+      default:
+        return 0;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final student = ref.watch(studentProvider);
     final billing = ref.watch(billingProvider);
     final accent = AppColors.primary(context);
     final latest = billing.latestPayment;
+    final currentRank = _planRank(billing.plan);
 
     return _SettingsSubScaffold(
       title: 'Billing & Plan',
       children: [
-        MastercardPlanCard(
-          status: billing,
-          studentName: student.name ?? 'Ardayga Aqoonle',
-        ),
-        const SizedBox(height: AppSpacing.s16),
-
         // Live Payment Request Status Banner
         if (latest != null) ...[
           _PaymentStatusBanner(
@@ -260,6 +267,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
           _PlanOptionCard(
             plan: plan,
             isCurrent: billing.plan == plan.id && billing.isActive,
+            isDowngradeLocked:
+                billing.isActive && _planRank(plan.id) < currentRank,
+            activePlanName: billing.planName,
             accent: accent,
             onSelect: () async {
               final created = await showPaymentCheckoutSheet(
@@ -391,12 +401,16 @@ class _PaymentStatusBanner extends StatelessWidget {
 class _PlanOptionCard extends StatelessWidget {
   final BillingPlanSpec plan;
   final bool isCurrent;
+  final bool isDowngradeLocked;
+  final String activePlanName;
   final Color accent;
   final VoidCallback onSelect;
 
   const _PlanOptionCard({
     required this.plan,
     required this.isCurrent,
+    this.isDowngradeLocked = false,
+    this.activePlanName = '',
     required this.accent,
     required this.onSelect,
   });
@@ -474,12 +488,27 @@ class _PlanOptionCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.s12),
           SizedBox(
             width: double.infinity,
-            child: IosPrimaryButton(
-              label: isCurrent
-                  ? 'Cusboonaysii (${plan.name})'
-                  : 'Dooro ${plan.name}',
-              onPressed: onSelect,
-            ),
+            child: isDowngradeLocked
+                ? CupertinoButton(
+                    color: AppColors.separator(context),
+                    borderRadius: BorderRadius.circular(14),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    onPressed: null,
+                    child: Text(
+                      'Waxaad ku jirtaa $activePlanName',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.secondaryLabel(context),
+                      ),
+                    ),
+                  )
+                : IosPrimaryButton(
+                    label: isCurrent
+                        ? 'Cusboonaysii (${plan.name})'
+                        : 'Dooro ${plan.name}',
+                    onPressed: onSelect,
+                  ),
           ),
         ],
       ),
@@ -510,6 +539,7 @@ class _UsageLimitsScreenState extends ConsumerState<UsageLimitsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final student = ref.watch(studentProvider);
     final billing = ref.watch(billingProvider);
     final accent = AppColors.primary(context);
     final ratio = (billing.remainingPercent / 100.0).clamp(0.0, 1.0);
@@ -518,6 +548,11 @@ class _UsageLimitsScreenState extends ConsumerState<UsageLimitsScreen> {
     return _SettingsSubScaffold(
       title: 'Usage & Limits',
       children: [
+        MastercardPlanCard(
+          status: billing,
+          studentName: student.name ?? 'Ardayga Aqoonle',
+        ),
+        const SizedBox(height: AppSpacing.s16),
         IosCard(
           child: TweenAnimationBuilder<double>(
             tween: Tween<double>(begin: 0, end: ratio),
@@ -551,7 +586,7 @@ class _UsageLimitsScreenState extends ConsumerState<UsageLimitsScreen> {
                   Text(
                     isFree
                         ? '${billing.trialMessagesUsedToday} / ${billing.trialDailyLimit} su’aalood maanta'
-                        : '\$${billing.remainingUsd.toStringAsFixed(2)} oo \$${billing.planPriceUsd.toStringAsFixed(2)} ka haray',
+                        : '${billing.planName} Plan (\$${billing.planPriceUsd.toStringAsFixed(2)}) · ${billing.remainingPercent}% haray',
                     style: AppTypography.headline(context),
                     textAlign: TextAlign.center,
                   ),

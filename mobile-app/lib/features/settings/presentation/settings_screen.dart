@@ -10,6 +10,7 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../shared/widgets/ios_glass_pill.dart';
 import '../../../../shared/widgets/ios_grouped_card.dart';
+import '../../billing/presentation/billing_provider.dart';
 import 'settings_detail_screens.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -22,6 +23,14 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(billingProvider.notifier).refresh();
+    });
+  }
 
   @override
   void dispose() {
@@ -45,11 +54,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final student = ref.watch(studentProvider);
+    final billing = ref.watch(billingProvider);
     final accent = AppColors.primary(context);
 
     final curriculumName =
         student.curriculum == 'somaliland' ? 'Somaliland' : 'Somalia Federal';
-    final pct = (student.usagePercent * 100).round();
 
     final accountRows = <Widget>[
       if (_matches('General', 'language appearance dark light haptics'))
@@ -63,14 +72,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         _SettingsRow(
           icon: CupertinoIcons.creditcard_fill,
           title: 'Billing & Plan',
-          subtitle: 'Free Plan',
+          subtitle: billing.planName,
           onTap: () => _openSubPage(const BillingScreen()),
         ),
       if (_matches('Usage & Limits', 'quota questions daily limit'))
         _SettingsRow(
           icon: CupertinoIcons.chart_bar_fill,
           title: 'Usage & Limits',
-          subtitle: '$pct% today',
+          subtitle: '${billing.remainingPercent}% left',
           onTap: () => _openSubPage(const UsageLimitsScreen()),
         ),
     ];

@@ -343,7 +343,7 @@ class _UsageMeterBox extends StatelessWidget {
                         Text(
                           isFree
                               ? '${billing.trialMessagesUsedToday} / ${billing.trialDailyLimit} ${strings.questionsToday}'
-                              : '\$${billing.remainingUsd.toStringAsFixed(2)} / \$${billing.planPriceUsd.toStringAsFixed(2)} haray',
+                              : '\$${billing.planPriceUsd.toStringAsFixed(2)} · ${billing.remainingPercent}% haray',
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w500,

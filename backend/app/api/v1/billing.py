@@ -17,6 +17,7 @@ from app.schemas.billing import (
     PaymentSubmitRequest,
 )
 from app.services.billing_service import (
+    PLAN_RANK,
     activate_paid_plan,
     build_billing_snapshot,
     compute_ussd_and_amount,
@@ -72,6 +73,18 @@ async def submit_manual_payment(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
+    sub = await get_or_create_subscription(db, current_user.id)
+    snap = build_billing_snapshot(sub)
+    if (
+        sub.plan != "free_trial"
+        and snap["is_active"]
+        and PLAN_RANK.get(data.plan, 0) < PLAN_RANK.get(sub.plan, 0)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Waxaad ku jirtaa {snap['plan_name']} Plan oo firfircoon. Ma dooran kartid qorshe ka hooseeya.",
+        )
+
     try:
         receiver_phone, amount_usd, amount_local, ussd_code = compute_ussd_and_amount(
             data.plan, data.provider, data.currency

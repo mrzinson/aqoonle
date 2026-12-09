@@ -11,6 +11,13 @@ from app.db.models.billing import Subscription
 
 SLSH_RATE = 14000
 
+PLAN_RANK: dict[str, int] = {
+    "free_trial": 0,
+    "starter": 1,
+    "plus": 2,
+    "pro": 3,
+}
+
 PLANS: dict[str, dict[str, Any]] = {
     "starter": {
         "name": "Starter",
@@ -361,12 +368,30 @@ async def activate_paid_plan(db: AsyncSession, user_id: int, plan: str) -> Subsc
     cfg = PLANS[plan]
     sub = await get_or_create_subscription(db, user_id)
     now = datetime.now(UTC)
+    old_expires = _ensure_utc(sub.expires_at)
+    is_old_active = (
+        sub.plan != "free_trial"
+        and old_expires is not None
+        and old_expires > now
+        and sub.internal_spent_usd < sub.internal_budget_usd
+    )
+
+    carryover_budget = 0.0
+    if is_old_active and PLAN_RANK.get(plan, 0) >= PLAN_RANK.get(sub.plan, 0):
+        carryover_budget = max(0.0, sub.internal_budget_usd - sub.internal_spent_usd)
+
+    duration = int(cfg["duration_days"])
+    if is_old_active and plan == sub.plan and old_expires is not None:
+        new_expires = old_expires + timedelta(days=duration)
+    else:
+        new_expires = now + timedelta(days=duration)
+
     sub.plan = plan
     sub.plan_price_usd = float(cfg["price_usd"])
-    sub.internal_budget_usd = float(cfg["internal_budget_usd"])
+    sub.internal_budget_usd = float(cfg["internal_budget_usd"]) + carryover_budget
     sub.internal_spent_usd = 0.0
     sub.started_at = now
-    sub.expires_at = now + timedelta(days=int(cfg["duration_days"]))
+    sub.expires_at = new_expires
     await db.commit()
     await db.refresh(sub)
     return sub

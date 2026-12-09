@@ -162,7 +162,7 @@ class MastercardPlanCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      isFree ? 'FREE TRIAL TODAY' : 'HADHAAGA QORSHAHA',
+                      isFree ? 'FREE TRIAL TODAY' : 'QORSHAHAAGA FIRFIRCOON',
                       style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w600,
@@ -174,7 +174,7 @@ class MastercardPlanCard extends StatelessWidget {
                     Text(
                       isFree
                           ? '$trialLeft / ${status.trialDailyLimit} fariin'
-                          : '\$${status.remainingUsd.toStringAsFixed(2)}',
+                          : '\$${status.planPriceUsd.toStringAsFixed(2)}',
                       style: const TextStyle(
                         fontSize: 30,
                         fontWeight: FontWeight.w700,
