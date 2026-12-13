@@ -390,6 +390,7 @@ async def activate_paid_plan(db: AsyncSession, user_id: int, plan: str) -> Subsc
     sub.plan_price_usd = float(cfg["price_usd"])
     sub.internal_budget_usd = float(cfg["internal_budget_usd"]) + carryover_budget
     sub.internal_spent_usd = 0.0
+    sub.starter_exams_used = 0
     sub.started_at = now
     sub.expires_at = new_expires
     await db.commit()

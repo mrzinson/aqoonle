@@ -402,13 +402,13 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                       ),
                       const SizedBox(height: 4),
                       _SidebarActionRow(
-                        icon: CupertinoIcons.compass,
-                        label: strings.explore,
+                        icon: CupertinoIcons.doc_text_search,
+                        label: 'AI Exam Generator',
                         isHighlighted: false,
                         accent: accent,
                         onTap: () {
                           widget.onClose();
-                          context.push(AppRoutes.library);
+                          context.push(AppRoutes.aiExam);
                         },
                       ),
                     ],

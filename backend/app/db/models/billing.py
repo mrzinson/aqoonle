@@ -31,6 +31,7 @@ class Subscription(Base):
     internal_budget_usd: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     internal_spent_usd: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     messages_used: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    starter_exams_used: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     trial_messages_today: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     trial_last_reset_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 

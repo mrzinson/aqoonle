@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/ai_exam/presentation/ai_exam_setup_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/signup_screen.dart';
 import '../../features/auth/presentation/whatsapp_verify_screen.dart';
@@ -30,6 +31,7 @@ class AppRoutes {
   static const String settings = '/settings';
   static const String billing = '/billing';
   static const String usage = '/usage';
+  static const String aiExam = '/ai-exam';
 }
 
 final GoRouter appRouter = GoRouter(
@@ -131,6 +133,12 @@ final GoRouter appRouter = GoRouter(
       path: AppRoutes.usage,
       pageBuilder: (context, state) => const CupertinoPage(
         child: UsageLimitsScreen(),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.aiExam,
+      pageBuilder: (context, state) => const CupertinoPage(
+        child: AiExamSetupScreen(),
       ),
     ),
   ],
