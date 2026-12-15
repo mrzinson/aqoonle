@@ -271,301 +271,449 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
             ],
           ),
           child: SafeArea(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Stack(
               children: [
-                // 1. Header with non-glowing translucent-ring avatar + rounded glass close button
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.s16,
-                    AppSpacing.s16,
-                    AppSpacing.s12,
-                    AppSpacing.s12,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            widget.onClose();
-                            context.push(AppRoutes.profile);
-                          },
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 46,
-                                height: 46,
-                                padding: const EdgeInsets.all(3),
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: isDark
-                                      ? CupertinoColors.white
-                                          .withValues(alpha: 0.08)
-                                      : CupertinoColors.black
-                                          .withValues(alpha: 0.05),
-                                  border: Border.all(
-                                    color: isDark
-                                        ? CupertinoColors.white
-                                            .withValues(alpha: 0.18)
-                                        : CupertinoColors.black
-                                            .withValues(alpha: 0.10),
-                                    width: 0.8,
-                                  ),
-                                ),
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    color: accent,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      (student.name?.isNotEmpty ?? false)
-                                          ? student.name![0].toUpperCase()
-                                          : 'A',
-                                      style: const TextStyle(
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.w700,
-                                        color: CupertinoColors.white,
-                                      ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // 1. Collapsible Header + Actions (hidden smoothly when Search is active)
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 260),
+                      curve: Curves.easeOutCubic,
+                      child: AnimatedOpacity(
+                        duration: const Duration(milliseconds: 180),
+                        opacity: _showSearch ? 0.0 : 1.0,
+                        child: _showSearch
+                            ? const SizedBox(width: double.infinity, height: 0)
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      AppSpacing.s16,
+                                      AppSpacing.s16,
+                                      AppSpacing.s12,
+                                      AppSpacing.s12,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: GestureDetector(
+                                            behavior: HitTestBehavior.opaque,
+                                            onTap: () {
+                                              HapticFeedback.selectionClick();
+                                              widget.onClose();
+                                              context.push(AppRoutes.profile);
+                                            },
+                                            child: Row(
+                                              children: [
+                                                Container(
+                                                  width: 46,
+                                                  height: 46,
+                                                  padding:
+                                                      const EdgeInsets.all(3),
+                                                  decoration: BoxDecoration(
+                                                    shape: BoxShape.circle,
+                                                    color: isDark
+                                                        ? CupertinoColors.white
+                                                            .withValues(
+                                                                alpha: 0.08)
+                                                        : CupertinoColors.black
+                                                            .withValues(
+                                                                alpha: 0.05),
+                                                    border: Border.all(
+                                                      color: isDark
+                                                          ? CupertinoColors
+                                                              .white
+                                                              .withValues(
+                                                                  alpha: 0.18)
+                                                          : CupertinoColors
+                                                              .black
+                                                              .withValues(
+                                                                  alpha: 0.10),
+                                                      width: 0.8,
+                                                    ),
+                                                  ),
+                                                  child: Container(
+                                                    decoration: BoxDecoration(
+                                                      color: accent,
+                                                      shape: BoxShape.circle,
+                                                    ),
+                                                    child: Center(
+                                                      child: Text(
+                                                        (student.name
+                                                                    ?.isNotEmpty ??
+                                                                false)
+                                                            ? student.name![0]
+                                                                .toUpperCase()
+                                                            : 'A',
+                                                        style: const TextStyle(
+                                                          fontSize: 18,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                          color: CupertinoColors
+                                                              .white,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(
+                                                    width: AppSpacing.s12),
+                                                Expanded(
+                                                  child: Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Text(
+                                                        student.name ?? "Arday",
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: TextStyle(
+                                                          fontSize: 16.5,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                          color: labelColor,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(height: 3),
+                                                      Text(
+                                                        "${student.curriculum == 'somaliland' ? 'Somaliland' : 'Somalia'} · Fasal ${student.grade}",
+                                                        style: TextStyle(
+                                                          fontSize: 12,
+                                                          fontWeight:
+                                                              FontWeight.w500,
+                                                          color: secondaryColor,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: AppSpacing.s8),
+                                        IosGlassCircleButton(
+                                          icon: CupertinoIcons.xmark,
+                                          size: 40,
+                                          iconColor: labelColor,
+                                          semanticLabel: 'Xir liiska',
+                                          onPressed: widget.onClose,
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                ),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: AppSpacing.s12),
+                                    child: Column(
+                                      children: [
+                                        _SidebarActionRow(
+                                          icon: CupertinoIcons.plus_bubble,
+                                          label: strings.newChat,
+                                          isHighlighted: true,
+                                          accent: accent,
+                                          onTap: () {
+                                            widget.onClose();
+                                            widget.onNewChat();
+                                          },
+                                        ),
+                                        const SizedBox(height: 4),
+                                        _SidebarActionRow(
+                                          icon: CupertinoIcons.search,
+                                          label: strings.searchChats,
+                                          isHighlighted: _showSearch,
+                                          accent: accent,
+                                          onTap: _toggleSearch,
+                                        ),
+                                        const SizedBox(height: 4),
+                                        _SidebarActionRow(
+                                          icon: CupertinoIcons.doc_text_search,
+                                          label: 'AI Exam Generator',
+                                          badge: 'NEW',
+                                          isHighlighted: false,
+                                          accent: accent,
+                                          onTap: () {
+                                            widget.onClose();
+                                            context.push(AppRoutes.aiExam);
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: AppSpacing.s12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      student.name ?? "Arday",
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+
+                    // 2. Liquid Pull-Down Search Bar
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 280),
+                      curve: Curves.easeOutCubic,
+                      child: _showSearch
+                          ? Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                AppSpacing.s12,
+                                AppSpacing.s16,
+                                AppSpacing.s12,
+                                AppSpacing.s4,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: CupertinoSearchTextField(
+                                      controller: _searchController,
+                                      autofocus: true,
+                                      placeholder:
+                                          strings.searchChatsPlaceholder,
                                       style: TextStyle(
-                                        fontSize: 16.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: labelColor,
+                                          color: labelColor, fontSize: 14),
+                                      placeholderStyle: TextStyle(
+                                        color: secondaryColor,
+                                        fontSize: 14,
+                                      ),
+                                      backgroundColor: highlightColor,
+                                      borderRadius: BorderRadius.circular(
+                                          AppSpacing.radiusPill),
+                                      onChanged: (val) =>
+                                          setState(() => _searchQuery = val),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  CupertinoButton(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 6),
+                                    minimumSize: const Size(44, 36),
+                                    onPressed: _toggleSearch,
+                                    child: Text(
+                                      'Xir',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                        color: accent,
                                       ),
                                     ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      "${student.curriculum == 'somaliland' ? 'Somaliland' : 'Somalia'} · Fasal ${student.grade}",
+                                  ),
+                                ],
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+
+                    const SizedBox(height: AppSpacing.s12),
+
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.s16),
+                      child: Text(
+                        strings.recentChats,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: secondaryColor,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.s8),
+
+                    // 3. Pull-down enabled Chat History List
+                    Expanded(
+                      child: NotificationListener<ScrollNotification>(
+                        onNotification: (notification) {
+                          if (!_showSearch &&
+                              notification is ScrollUpdateNotification &&
+                              notification.metrics.pixels < -38) {
+                            _toggleSearch();
+                          }
+                          return false;
+                        },
+                        child: filteredThreads.isEmpty
+                            ? ListView(
+                                physics: const BouncingScrollPhysics(
+                                  parent: AlwaysScrollableScrollPhysics(),
+                                ),
+                                padding:
+                                    const EdgeInsets.only(top: 40, bottom: 180),
+                                children: [
+                                  Center(
+                                    child: Text(
+                                      _searchQuery.isEmpty
+                                          ? 'Wadahadal ma jiro'
+                                          : 'Waxba lagama helin "$_searchQuery"',
                                       style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w500,
+                                        fontSize: 13,
                                         color: secondaryColor,
                                       ),
                                     ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.s8),
-                      IosGlassCircleButton(
-                        icon: CupertinoIcons.xmark,
-                        size: 40,
-                        iconColor: labelColor,
-                        semanticLabel: 'Xir liiska',
-                        onPressed: widget.onClose,
-                      ),
-                    ],
-                  ),
-                ),
-
-                // 2. Slim Action Rows (New Chat highlighted, Search, Explore)
-                Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: AppSpacing.s12),
-                  child: Column(
-                    children: [
-                      _SidebarActionRow(
-                        icon: CupertinoIcons.plus_bubble,
-                        label: strings.newChat,
-                        isHighlighted: true,
-                        accent: accent,
-                        onTap: () {
-                          widget.onClose();
-                          widget.onNewChat();
-                        },
-                      ),
-                      const SizedBox(height: 4),
-                      _SidebarActionRow(
-                        icon: CupertinoIcons.search,
-                        label: strings.searchChats,
-                        isHighlighted: _showSearch,
-                        accent: accent,
-                        onTap: _toggleSearch,
-                      ),
-                      const SizedBox(height: 4),
-                      _SidebarActionRow(
-                        icon: CupertinoIcons.doc_text_search,
-                        label: 'AI Exam Generator',
-                        isHighlighted: false,
-                        accent: accent,
-                        onTap: () {
-                          widget.onClose();
-                          context.push(AppRoutes.aiExam);
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Expandable Live Search Field
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 200),
-                  curve: Curves.easeOut,
-                  child: _showSearch
-                      ? Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            AppSpacing.s12,
-                            AppSpacing.s8,
-                            AppSpacing.s12,
-                            AppSpacing.s4,
-                          ),
-                          child: CupertinoSearchTextField(
-                            controller: _searchController,
-                            autofocus: true,
-                            placeholder: strings.searchChatsPlaceholder,
-                            style: TextStyle(color: labelColor, fontSize: 14),
-                            placeholderStyle: TextStyle(
-                              color: secondaryColor,
-                              fontSize: 14,
-                            ),
-                            backgroundColor: highlightColor,
-                            borderRadius:
-                                BorderRadius.circular(AppSpacing.radiusPill),
-                            onChanged: (val) =>
-                                setState(() => _searchQuery = val),
-                          ),
-                        )
-                      : const SizedBox.shrink(),
-                ),
-
-                const SizedBox(height: AppSpacing.s16),
-
-                Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
-                  child: Text(
-                    strings.recentChats,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: secondaryColor,
-                      letterSpacing: 0.8,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.s8),
-
-                // 3. Plain-text Chat History List with active indicator & long-press menu
-                Expanded(
-                  child: filteredThreads.isEmpty
-                      ? Center(
-                          child: Text(
-                            _searchQuery.isEmpty
-                                ? 'Wadahadal ma jiro'
-                                : 'Waxba lagama helin "$_searchQuery"',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: secondaryColor,
-                            ),
-                          ),
-                        )
-                      : ListView.builder(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.s12),
-                          itemCount: filteredThreads.length,
-                          itemBuilder: (context, index) {
-                            final thread = filteredThreads[index];
-                            final isActive =
-                                thread.id == student.activeThreadId;
-                            return Builder(
-                              builder: (itemContext) => GestureDetector(
-                                onTap: () {
-                                  HapticFeedback.selectionClick();
-                                  if (widget.onSelectThread != null) {
-                                    widget.onSelectThread!(thread);
-                                  } else {
-                                    ref
-                                        .read(studentProvider.notifier)
-                                        .selectThread(thread.id);
-                                    widget.onClose();
-                                  }
-                                },
-                                onLongPress: () => _showThreadOverflowMenu(
-                                  itemContext: itemContext,
-                                  thread: thread,
-                                ),
-                                child: Container(
-                                  margin: const EdgeInsets.only(bottom: 2),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: AppSpacing.s12,
-                                    vertical: 10,
                                   ),
-                                  decoration: BoxDecoration(
-                                    color: isActive
-                                        ? highlightColor
-                                        : CupertinoColors.transparent,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Text(
-                                    thread.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 14.5,
-                                      fontWeight: isActive
-                                          ? FontWeight.w600
-                                          : FontWeight.w400,
-                                      color: isActive
-                                          ? labelColor
-                                          : labelColor.withValues(alpha: 0.78),
+                                ],
+                              )
+                            : ListView.builder(
+                                physics: const BouncingScrollPhysics(
+                                  parent: AlwaysScrollableScrollPhysics(),
+                                ),
+                                padding: const EdgeInsets.fromLTRB(
+                                  AppSpacing.s12,
+                                  0,
+                                  AppSpacing.s12,
+                                  172,
+                                ),
+                                itemCount: filteredThreads.length,
+                                itemBuilder: (context, index) {
+                                  final thread = filteredThreads[index];
+                                  final isActive =
+                                      thread.id == student.activeThreadId;
+                                  return Builder(
+                                    builder: (itemContext) => GestureDetector(
+                                      onTap: () {
+                                        HapticFeedback.selectionClick();
+                                        if (widget.onSelectThread != null) {
+                                          widget.onSelectThread!(thread);
+                                        } else {
+                                          ref
+                                              .read(studentProvider.notifier)
+                                              .selectThread(thread.id);
+                                          widget.onClose();
+                                        }
+                                      },
+                                      onLongPress: () =>
+                                          _showThreadOverflowMenu(
+                                        itemContext: itemContext,
+                                        thread: thread,
+                                      ),
+                                      child: Container(
+                                        margin:
+                                            const EdgeInsets.only(bottom: 2),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: AppSpacing.s12,
+                                          vertical: 10,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: isActive
+                                              ? highlightColor
+                                              : CupertinoColors.transparent,
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                        child: Text(
+                                          thread.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 14.5,
+                                            fontWeight: isActive
+                                                ? FontWeight.w600
+                                                : FontWeight.w400,
+                                            color: isActive
+                                                ? labelColor
+                                                : labelColor.withValues(
+                                                    alpha: 0.78),
+                                          ),
+                                        ),
+                                      ),
                                     ),
-                                  ),
+                                  );
+                                },
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                // 4. Frosted Blur + Soft Shadow Bottom Navigation Footer
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IgnorePointer(
+                        child: Container(
+                          height: 28,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                (isDark
+                                        ? const Color(0xFF121217)
+                                        : const Color(0xFFF2F2F7))
+                                    .withValues(alpha: 0.0),
+                                (isDark
+                                        ? const Color(0xFF121217)
+                                        : const Color(0xFFF2F2F7))
+                                    .withValues(alpha: 0.85),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      ClipRect(
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: (isDark
+                                      ? const Color(0xFF101015)
+                                      : const Color(0xFFF4F4F8))
+                                  .withValues(alpha: 0.86),
+                              border: Border(
+                                top: BorderSide(
+                                  color: AppColors.separator(context),
+                                  width: 0.6,
                                 ),
                               ),
-                            );
-                          },
+                              boxShadow: [
+                                BoxShadow(
+                                  color: CupertinoColors.black.withValues(
+                                    alpha: isDark ? 0.45 : 0.08,
+                                  ),
+                                  blurRadius: 16,
+                                  offset: const Offset(0, -4),
+                                ),
+                              ],
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _SidebarFooterLink(
+                                  icon: CupertinoIcons.book_fill,
+                                  label: strings.library,
+                                  onTap: () {
+                                    widget.onClose();
+                                    context.push(AppRoutes.library);
+                                  },
+                                ),
+                                _SidebarFooterLink(
+                                  icon: CupertinoIcons.doc_text_fill,
+                                  label: strings.exams,
+                                  onTap: () {
+                                    widget.onClose();
+                                    context.push(AppRoutes.exams);
+                                  },
+                                ),
+                                _SidebarFooterLink(
+                                  icon: CupertinoIcons.gear_alt_fill,
+                                  label: strings.settings,
+                                  onTap: () {
+                                    widget.onClose();
+                                    context.push(AppRoutes.settings);
+                                  },
+                                ),
+                                const SizedBox(height: AppSpacing.s8),
+                              ],
+                            ),
+                          ),
                         ),
+                      ),
+                    ],
+                  ),
                 ),
-
-                Container(
-                  height: 0.5,
-                  color: AppColors.separator(context),
-                ),
-
-                // Original Bottom Navigation Links
-                _SidebarFooterLink(
-                  icon: CupertinoIcons.book_fill,
-                  label: strings.library,
-                  onTap: () {
-                    widget.onClose();
-                    context.push(AppRoutes.library);
-                  },
-                ),
-                _SidebarFooterLink(
-                  icon: CupertinoIcons.doc_text_fill,
-                  label: strings.exams,
-                  onTap: () {
-                    widget.onClose();
-                    context.push(AppRoutes.exams);
-                  },
-                ),
-                _SidebarFooterLink(
-                  icon: CupertinoIcons.gear_alt_fill,
-                  label: strings.settings,
-                  onTap: () {
-                    widget.onClose();
-                    context.push(AppRoutes.settings);
-                  },
-                ),
-                const SizedBox(height: AppSpacing.s8),
               ],
             ),
           ),
@@ -578,6 +726,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
 class _SidebarActionRow extends StatelessWidget {
   final IconData icon;
   final String label;
+  final String? badge;
   final bool isHighlighted;
   final Color accent;
   final VoidCallback onTap;
@@ -585,6 +734,7 @@ class _SidebarActionRow extends StatelessWidget {
   const _SidebarActionRow({
     required this.icon,
     required this.label,
+    this.badge,
     required this.isHighlighted,
     required this.accent,
     required this.onTap,
@@ -630,6 +780,25 @@ class _SidebarActionRow extends StatelessWidget {
               ),
             ),
           ),
+          if (badge != null) ...[
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+              decoration: BoxDecoration(
+                color: accent,
+                borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+              ),
+              child: Text(
+                badge!,
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.5,
+                  color: CupertinoColors.white,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

@@ -141,6 +141,20 @@ class _AiExamSetupScreenState extends ConsumerState<AiExamSetupScreen> {
     }
   }
 
+  Widget _segmentLabel(BuildContext context, String text, bool selected) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w600,
+          color: selected ? CupertinoColors.white : AppColors.label(context),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final student = ref.watch(studentProvider);
@@ -262,82 +276,102 @@ class _AiExamSetupScreenState extends ConsumerState<AiExamSetupScreen> {
               // Question Format
               Text('NOOCA SU’AALAHA', style: AppTypography.caption(context)),
               const SizedBox(height: AppSpacing.s8),
-              CupertinoSlidingSegmentedControl<String>(
-                groupValue: _format,
-                children: const {
-                  'mixed': Text('Mixed'),
-                  'mcq': Text('MCQ'),
-                  'true_false': Text('Run/Been'),
-                  'short_answer': Text('Qoraal'),
-                },
-                onValueChanged: (v) {
-                  if (v == null) return;
-                  HapticFeedback.selectionClick();
-                  setState(() => _format = v);
-                },
+              SizedBox(
+                width: double.infinity,
+                child: CupertinoSlidingSegmentedControl<String>(
+                  groupValue: _format,
+                  backgroundColor: AppColors.cardBackground(context),
+                  thumbColor: accent,
+                  children: {
+                    'mixed':
+                        _segmentLabel(context, 'Mixed', _format == 'mixed'),
+                    'mcq': _segmentLabel(context, 'MCQ', _format == 'mcq'),
+                    'true_false': _segmentLabel(
+                        context, 'Run/Been', _format == 'true_false'),
+                    'short_answer': _segmentLabel(
+                        context, 'Qoraal', _format == 'short_answer'),
+                  },
+                  onValueChanged: (v) {
+                    if (v == null) return;
+                    HapticFeedback.selectionClick();
+                    setState(() => _format = v);
+                  },
+                ),
               ),
               const SizedBox(height: AppSpacing.s20),
 
               // Difficulty
               Text('HEERKA ADKAANTA', style: AppTypography.caption(context)),
               const SizedBox(height: AppSpacing.s8),
-              CupertinoSlidingSegmentedControl<String>(
-                groupValue: _difficulty,
-                children: const {
-                  'easy': Text('Fudud'),
-                  'medium': Text('Dhex'),
-                  'hard': Text('Adag'),
-                },
-                onValueChanged: (v) {
-                  if (v == null) return;
-                  HapticFeedback.selectionClick();
-                  setState(() => _difficulty = v);
-                },
+              SizedBox(
+                width: double.infinity,
+                child: CupertinoSlidingSegmentedControl<String>(
+                  groupValue: _difficulty,
+                  backgroundColor: AppColors.cardBackground(context),
+                  thumbColor: accent,
+                  children: {
+                    'easy':
+                        _segmentLabel(context, 'Fudud', _difficulty == 'easy'),
+                    'medium':
+                        _segmentLabel(context, 'Dhex', _difficulty == 'medium'),
+                    'hard':
+                        _segmentLabel(context, 'Adag', _difficulty == 'hard'),
+                  },
+                  onValueChanged: (v) {
+                    if (v == null) return;
+                    HapticFeedback.selectionClick();
+                    setState(() => _difficulty = v);
+                  },
+                ),
               ),
               const SizedBox(height: AppSpacing.s20),
 
               // Count & Timer
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('TIRADA SU’AALAHA',
-                            style: AppTypography.caption(context)),
-                        const SizedBox(height: AppSpacing.s8),
-                        CupertinoSlidingSegmentedControl<int>(
-                          groupValue: _count,
-                          children: const {
-                            5: Text('5'),
-                            10: Text('10'),
-                            15: Text('15'),
-                            20: Text('20'),
-                          },
-                          onValueChanged: (v) {
-                            if (v != null) setState(() => _count = v);
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+              Text('TIRADA SU’AALAHA', style: AppTypography.caption(context)),
+              const SizedBox(height: AppSpacing.s8),
+              SizedBox(
+                width: double.infinity,
+                child: CupertinoSlidingSegmentedControl<int>(
+                  groupValue: _count,
+                  backgroundColor: AppColors.cardBackground(context),
+                  thumbColor: accent,
+                  children: {
+                    5: _segmentLabel(context, '5', _count == 5),
+                    10: _segmentLabel(context, '10', _count == 10),
+                    15: _segmentLabel(context, '15', _count == 15),
+                    20: _segmentLabel(context, '20', _count == 20),
+                  },
+                  onValueChanged: (v) {
+                    if (v != null) {
+                      HapticFeedback.selectionClick();
+                      setState(() => _count = v);
+                    }
+                  },
+                ),
               ),
               const SizedBox(height: AppSpacing.s16),
               Text('WAKHTIGA (DAQIIQADO)',
                   style: AppTypography.caption(context)),
               const SizedBox(height: AppSpacing.s8),
-              CupertinoSlidingSegmentedControl<int>(
-                groupValue: _minutes,
-                children: const {
-                  5: Text('5m'),
-                  10: Text('10m'),
-                  20: Text('20m'),
-                  30: Text('30m'),
-                },
-                onValueChanged: (v) {
-                  if (v != null) setState(() => _minutes = v);
-                },
+              SizedBox(
+                width: double.infinity,
+                child: CupertinoSlidingSegmentedControl<int>(
+                  groupValue: _minutes,
+                  backgroundColor: AppColors.cardBackground(context),
+                  thumbColor: accent,
+                  children: {
+                    5: _segmentLabel(context, '5m', _minutes == 5),
+                    10: _segmentLabel(context, '10m', _minutes == 10),
+                    20: _segmentLabel(context, '20m', _minutes == 20),
+                    30: _segmentLabel(context, '30m', _minutes == 30),
+                  },
+                  onValueChanged: (v) {
+                    if (v != null) {
+                      HapticFeedback.selectionClick();
+                      setState(() => _minutes = v);
+                    }
+                  },
+                ),
               ),
               const SizedBox(height: AppSpacing.s24),
 
