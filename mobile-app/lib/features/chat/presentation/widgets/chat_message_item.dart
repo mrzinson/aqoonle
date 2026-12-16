@@ -780,10 +780,95 @@ class _FormattedAiContent extends StatelessWidget {
       );
     }
 
+    final tableLines = <String>[];
+    final separatorRegex = RegExp(r'^\|?[\s:\-|]+\|?$');
+
+    void flushTable() {
+      if (tableLines.isEmpty) return;
+      final parsedRows = <List<String>>[];
+      for (final line in tableLines) {
+        if (separatorRegex.hasMatch(line)) continue;
+        var stripped = line.trim();
+        if (stripped.startsWith('|')) stripped = stripped.substring(1);
+        if (stripped.endsWith('|')) {
+          stripped = stripped.substring(0, stripped.length - 1);
+        }
+        final cells = stripped.split('|').map((c) => c.trim()).toList();
+        if (cells.isNotEmpty) {
+          parsedRows.add(cells);
+        }
+      }
+      tableLines.clear();
+      if (parsedRows.isEmpty) return;
+
+      final colCount =
+          parsedRows.map((r) => r.length).reduce((a, b) => a > b ? a : b);
+
+      widgets.add(
+        Container(
+          width: double.infinity,
+          margin: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: AppColors.separator(context),
+              width: 0.8,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Table(
+              defaultColumnWidth: const IntrinsicColumnWidth(),
+              border: TableBorder(
+                horizontalInside: BorderSide(
+                  color: AppColors.separator(context),
+                  width: 0.6,
+                ),
+                verticalInside: BorderSide(
+                  color: AppColors.separator(context),
+                  width: 0.6,
+                ),
+              ),
+              children: [
+                for (int r = 0; r < parsedRows.length; r++)
+                  TableRow(
+                    decoration: BoxDecoration(
+                      color: r == 0
+                          ? accent.withValues(alpha: 0.14)
+                          : (r.isOdd
+                              ? AppColors.cardBackground(context)
+                                  .withValues(alpha: 0.45)
+                              : null),
+                    ),
+                    children: [
+                      for (int c = 0; c < colCount; c++)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 9,
+                          ),
+                          child: _buildRichLine(
+                            c < parsedRows[r].length ? parsedRows[r][c] : '',
+                            labelColor: r == 0 ? accent : labelColor,
+                            accent: accent,
+                            shadows: shadows,
+                          ),
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     for (final rawLine in lines) {
       final trimmed = rawLine.trim();
 
       if (trimmed.startsWith('```')) {
+        flushTable();
         if (inCodeBlock) {
           flushCodeBlock();
           inCodeBlock = false;
@@ -798,8 +883,35 @@ class _FormattedAiContent extends StatelessWidget {
         continue;
       }
 
+      if (trimmed.startsWith('|') && trimmed.indexOf('|', 1) != -1) {
+        tableLines.add(trimmed);
+        continue;
+      }
+      flushTable();
+
       if (trimmed.isEmpty) {
         widgets.add(const SizedBox(height: 6));
+        continue;
+      }
+
+      // Grey sub-line (> Selected option text or subtle note)
+      if (trimmed.startsWith('> ')) {
+        final subText = trimmed.substring(2).trim();
+        if (subText.isNotEmpty) {
+          widgets.add(
+            Padding(
+              padding: const EdgeInsets.only(left: 8, bottom: 6, top: 1),
+              child: Text(
+                subText,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  height: 1.4,
+                  color: AppColors.secondaryLabel(context),
+                ),
+              ),
+            ),
+          );
+        }
         continue;
       }
 
@@ -944,6 +1056,7 @@ class _FormattedAiContent extends StatelessWidget {
       );
     }
     flushCodeBlock();
+    flushTable();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

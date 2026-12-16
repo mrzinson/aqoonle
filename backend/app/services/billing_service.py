@@ -314,8 +314,11 @@ async def check_chat_entitlement(
             message="Adeegga AI-ga hadda cillad farsamo ayaa ku jirta. Fadlan wax yar kadib dib iskugu day.",
         )
 
-    model_name = settings.GEMINI_PRO_MODEL if sub.plan == "pro" else settings.GEMINI_CHAT_MODEL
-    max_tokens = 2048 if sub.plan == "pro" else 1400
+    if has_images:
+        model_name = settings.GEMINI_VISION_MODEL
+    else:
+        model_name = settings.GEMINI_PRO_MODEL if sub.plan == "pro" else settings.GEMINI_CHAT_MODEL
+    max_tokens = 2048 if (sub.plan == "pro" or has_images) else 1400
     return ChatEntitlement(
         plan=sub.plan,
         is_free_trial=False,

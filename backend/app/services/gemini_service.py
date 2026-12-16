@@ -108,11 +108,12 @@ async def stream_gemini_chat(
 
     contents.append({"role": "user", "parts": user_parts})
 
+    has_images = bool(user_parts and any("inline_data" in p for p in user_parts))
     payload: dict[str, Any] = {
         "system_instruction": {"parts": [{"text": system_instruction}]},
         "contents": contents,
         "generationConfig": {
-            "temperature": 0.7,
+            "temperature": 0.2 if has_images else 0.7,
             "maxOutputTokens": max_output_tokens,
         },
     }
