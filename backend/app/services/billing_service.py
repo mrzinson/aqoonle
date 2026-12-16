@@ -294,7 +294,7 @@ async def check_chat_entitlement(
             api_key=ready_keys[0],
             candidate_keys=ready_keys,
             model_name=settings.GEMINI_CHAT_MODEL,
-            max_output_tokens=700,
+            max_output_tokens=1400,
         )
 
     expires_at = _ensure_utc(sub.expires_at)
@@ -318,7 +318,7 @@ async def check_chat_entitlement(
         model_name = settings.GEMINI_VISION_MODEL
     else:
         model_name = settings.GEMINI_PRO_MODEL if sub.plan == "pro" else settings.GEMINI_CHAT_MODEL
-    max_tokens = 2048 if (sub.plan == "pro" or has_images) else 1400
+    max_tokens = 8192 if (sub.plan == "pro" or has_images) else 4096
     return ChatEntitlement(
         plan=sub.plan,
         is_free_trial=False,

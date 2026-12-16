@@ -688,6 +688,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                               message: msg,
                               onSourceTap: _handleSourceTap,
                               onOpenPreferences: _openToggleSheet,
+                              onQuickReply: (prompt) {
+                                if (!_isGenerating) {
+                                  _handleSendMessage(prompt);
+                                }
+                              },
                               onResend: msg.isUser &&
                                       (msg.sendStatus ==
                                               MessageSendStatus

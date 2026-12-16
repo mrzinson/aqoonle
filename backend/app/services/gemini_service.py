@@ -109,18 +109,24 @@ async def stream_gemini_chat(
     contents.append({"role": "user", "parts": user_parts})
 
     has_images = bool(user_parts and any("inline_data" in p for p in user_parts))
-    payload: dict[str, Any] = {
-        "system_instruction": {"parts": [{"text": system_instruction}]},
-        "contents": contents,
-        "generationConfig": {
-            "temperature": 0.2 if has_images else 0.7,
-            "maxOutputTokens": max_output_tokens,
-        },
+    base_gen_config: dict[str, Any] = {
+        "temperature": 0.2 if has_images else 0.7,
+        "maxOutputTokens": max_output_tokens,
     }
 
-    async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0)) as client:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=10.0)) as client:
         models_to_try = [model] if model == fallback_model else [model, fallback_model]
         for active_model in models_to_try:
+            gen_config = dict(base_gen_config)
+            if "2.5" in active_model:
+                gen_config["thinkingConfig"] = {
+                    "thinkingBudget": 1024 if has_images else 512,
+                }
+            payload: dict[str, Any] = {
+                "system_instruction": {"parts": [{"text": system_instruction}]},
+                "contents": contents,
+                "generationConfig": gen_config,
+            }
             url = (
                 f"https://generativelanguage.googleapis.com/v1beta/models/"
                 f"{active_model}:streamGenerateContent"

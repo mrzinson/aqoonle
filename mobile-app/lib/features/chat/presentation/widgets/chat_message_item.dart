@@ -18,6 +18,7 @@ class ChatMessageItem extends StatefulWidget {
   final VoidCallback? onRegenerate;
   final VoidCallback? onResend;
   final VoidCallback? onOpenPreferences;
+  final void Function(String prompt)? onQuickReply;
 
   const ChatMessageItem({
     super.key,
@@ -26,6 +27,7 @@ class ChatMessageItem extends StatefulWidget {
     this.onRegenerate,
     this.onResend,
     this.onOpenPreferences,
+    this.onQuickReply,
   });
 
   @override
@@ -496,6 +498,7 @@ class _ChatMessageItemState extends State<ChatMessageItem> {
                 : _FormattedAiContent(
                     key: const ValueKey('formatted_ai'),
                     content: widget.message.content,
+                    onQuickReply: widget.onQuickReply,
                   ),
           ),
           if (!isThinking && widget.message.sources.isNotEmpty) ...[
@@ -720,10 +723,12 @@ class _ThreeOrbitDotsPainter extends CustomPainter {
 /// Renders AI responses cleanly with Headings, Subheadings, Lists, and Accent Highlights.
 class _FormattedAiContent extends StatelessWidget {
   final String content;
+  final void Function(String prompt)? onQuickReply;
 
   const _FormattedAiContent({
     super.key,
     required this.content,
+    this.onQuickReply,
   });
 
   @override
@@ -801,8 +806,16 @@ class _FormattedAiContent extends StatelessWidget {
       tableLines.clear();
       if (parsedRows.isEmpty) return;
 
-      final colCount =
-          parsedRows.map((r) => r.length).reduce((a, b) => a > b ? a : b);
+      final colCount = parsedRows.first.length;
+      final thirdHeader =
+          colCount >= 3 ? parsedRows.first[2].toLowerCase() : '';
+      final isFollowUpTable = onQuickReply != null &&
+          colCount == 3 &&
+          (thirdHeader.contains('weydii') ||
+              thirdHeader.contains('ask') ||
+              thirdHeader.contains('tap') ||
+              thirdHeader.contains('fariin') ||
+              thirdHeader.contains('qori'));
 
       widgets.add(
         Container(
@@ -820,6 +833,7 @@ class _FormattedAiContent extends StatelessWidget {
             scrollDirection: Axis.horizontal,
             child: Table(
               defaultColumnWidth: const IntrinsicColumnWidth(),
+              defaultVerticalAlignment: TableCellVerticalAlignment.middle,
               border: TableBorder(
                 horizontalInside: BorderSide(
                   color: AppColors.separator(context),
@@ -843,18 +857,36 @@ class _FormattedAiContent extends StatelessWidget {
                     ),
                     children: [
                       for (int c = 0; c < colCount; c++)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 9,
+                        if (isFollowUpTable && r > 0 && c == 2)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 7,
+                            ),
+                            child: _FollowUpTableButton(
+                              prompt: c < parsedRows[r].length
+                                  ? parsedRows[r][c]
+                                      .replaceAll('**', '')
+                                      .replaceAll('`', '')
+                                      .trim()
+                                  : '',
+                              accent: accent,
+                              onTap: onQuickReply!,
+                            ),
+                          )
+                        else
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 9,
+                            ),
+                            child: _buildRichLine(
+                              c < parsedRows[r].length ? parsedRows[r][c] : '',
+                              labelColor: r == 0 ? accent : labelColor,
+                              accent: accent,
+                              shadows: shadows,
+                            ),
                           ),
-                          child: _buildRichLine(
-                            c < parsedRows[r].length ? parsedRows[r][c] : '',
-                            labelColor: r == 0 ? accent : labelColor,
-                            accent: accent,
-                            shadows: shadows,
-                          ),
-                        ),
                     ],
                   ),
               ],
@@ -901,13 +933,12 @@ class _FormattedAiContent extends StatelessWidget {
           widgets.add(
             Padding(
               padding: const EdgeInsets.only(left: 8, bottom: 6, top: 1),
-              child: Text(
+              child: _buildRichLine(
                 subText,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  height: 1.4,
-                  color: AppColors.secondaryLabel(context),
-                ),
+                labelColor: AppColors.secondaryLabel(context),
+                accent: AppColors.secondaryLabel(context),
+                shadows: null,
+                baseFontSize: 13.5,
               ),
             ),
           );
@@ -950,9 +981,9 @@ class _FormattedAiContent extends StatelessWidget {
         continue;
       }
 
-      // Subheading (###)
-      if (trimmed.startsWith('### ')) {
-        final sub = trimmed.substring(4);
+      // Subheading (### or ####)
+      if (trimmed.startsWith('### ') || trimmed.startsWith('#### ')) {
+        final sub = trimmed.replaceFirst(RegExp(r'^#{3,4}\s+'), '');
         widgets.add(
           Padding(
             padding: const EdgeInsets.only(top: 6, bottom: 3),
@@ -1069,9 +1100,10 @@ class _FormattedAiContent extends StatelessWidget {
     required Color labelColor,
     required Color accent,
     required List<Shadow>? shadows,
+    double baseFontSize = 16,
   }) {
     final spans = <InlineSpan>[];
-    final tokenRegex = RegExp(r'(\*\*[^*]+\*\*|`[^`]+`)');
+    final tokenRegex = RegExp(r'(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)');
     var lastEnd = 0;
 
     for (final match in tokenRegex.allMatches(line)) {
@@ -1086,6 +1118,15 @@ class _FormattedAiContent extends StatelessWidget {
             style: TextStyle(
               fontWeight: FontWeight.w700,
               color: accent,
+            ),
+          ),
+        );
+      } else if (raw.startsWith('*')) {
+        spans.add(
+          TextSpan(
+            text: raw.substring(1, raw.length - 1),
+            style: const TextStyle(
+              fontStyle: FontStyle.italic,
             ),
           ),
         );
@@ -1107,15 +1148,66 @@ class _FormattedAiContent extends StatelessWidget {
       spans.add(TextSpan(text: line.substring(lastEnd)));
     }
 
+    final hasArabic = RegExp(r'[\u0600-\u06FF]').hasMatch(line);
+
     return RichText(
+      textDirection: hasArabic ? TextDirection.rtl : null,
       text: TextSpan(
         style: TextStyle(
-          fontSize: 16,
+          fontSize: baseFontSize,
           height: 1.52,
           color: labelColor,
           shadows: shadows,
         ),
         children: spans,
+      ),
+    );
+  }
+}
+
+class _FollowUpTableButton extends StatelessWidget {
+  final String prompt;
+  final Color accent;
+  final void Function(String prompt) onTap;
+
+  const _FollowUpTableButton({
+    required this.prompt,
+    required this.accent,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (prompt.isEmpty) return const SizedBox.shrink();
+    return CupertinoButton(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      minimumSize: const Size(0, 34),
+      color: accent.withValues(alpha: 0.14),
+      borderRadius: BorderRadius.circular(10),
+      onPressed: () {
+        HapticFeedback.lightImpact();
+        onTap(prompt);
+      },
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              prompt,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: accent,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Icon(
+            CupertinoIcons.arrow_up_circle_fill,
+            size: 16,
+            color: accent,
+          ),
+        ],
       ),
     );
   }
