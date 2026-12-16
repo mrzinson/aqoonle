@@ -62,8 +62,16 @@ class AuthApiService {
   );
 
   static String get baseUrl {
-    final defined = _envBaseUrl.trim();
-    if (defined.isNotEmpty) return defined;
+    var defined = _envBaseUrl.trim();
+    if (defined.isNotEmpty) {
+      while (defined.endsWith('/')) {
+        defined = defined.substring(0, defined.length - 1);
+      }
+      if (defined.endsWith('/v1')) {
+        defined = defined.substring(0, defined.length - 3);
+      }
+      return defined;
+    }
     if (kDebugMode && kIsWeb) {
       final rawHost = Uri.base.host;
       final host =
