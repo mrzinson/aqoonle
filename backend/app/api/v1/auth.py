@@ -1,4 +1,5 @@
 import logging
+import time
 import urllib.parse
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
@@ -45,6 +46,21 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 _signup_limiter = SlidingWindowRateLimiter(max_requests=8, window_seconds=60, key_prefix="auth:signup")
 _login_limiter = SlidingWindowRateLimiter(max_requests=10, window_seconds=60, key_prefix="auth:login")
 _whatsapp_limiter = SlidingWindowRateLimiter(max_requests=6, window_seconds=60, key_prefix="auth:wa")
+# Anti-spam tracker for users sending repeated non-code or invalid messages to the bot
+_wa_invalid_reply_history: dict[str, list[float]] = {}
+
+
+def _allow_wa_invalid_reply(sender_phone: str) -> bool:
+    """Allow at most 2 invalid/help replies per 10 minutes per phone to stop bot spam."""
+    now = time.monotonic()
+    key = sender_phone.lstrip("+")
+    recent = [t for t in _wa_invalid_reply_history.get(key, []) if now - t < 600.0]
+    if len(recent) >= 2:
+        _wa_invalid_reply_history[key] = recent
+        return False
+    recent.append(now)
+    _wa_invalid_reply_history[key] = recent
+    return True
 
 
 async def get_current_user(
@@ -307,9 +323,12 @@ async def verify_webhook_hub(
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Verification token mismatch")
 
 
-async def _post_whatsapp_graph(payload: dict) -> None:
+async def _post_whatsapp_graph(payload: dict) -> bool:
     if not settings.WHATSAPP_API_TOKEN or not settings.WHATSAPP_PHONE_NUMBER_ID:
-        return
+        logger.warning(
+            "WhatsApp reply skipped: WHATSAPP_API_TOKEN or WHATSAPP_PHONE_NUMBER_ID is not configured."
+        )
+        return False
     url = f"https://graph.facebook.com/v21.0/{settings.WHATSAPP_PHONE_NUMBER_ID}/messages"
     try:
         async with httpx.AsyncClient(timeout=6.0) as client:
@@ -324,8 +343,11 @@ async def _post_whatsapp_graph(payload: dict) -> None:
                     resp.status_code,
                     resp.text[:300],
                 )
-    except httpx.HTTPError:
-        logger.warning("Failed to send WhatsApp Cloud API message.")
+                return False
+            return True
+    except httpx.HTTPError as exc:
+        logger.warning("Failed to send WhatsApp Cloud API message: %s", exc)
+        return False
 
 
 async def _send_whatsapp_reaction(recipient_phone: str, message_id: str | None, emoji: str) -> None:
@@ -343,10 +365,10 @@ async def _send_whatsapp_reaction(recipient_phone: str, message_id: str | None, 
 
 
 async def _send_whatsapp_verified_cta(recipient_phone: str) -> None:
-    """Sends a free 24h-window interactive CTA button returning the student to Aqoonle."""
+    """Sends a free 24h-window interactive CTA button (with text fallback) returning to Aqoonle."""
     base = (settings.API_BASE_URL or "https://aqoonle.onrender.com").rstrip("/")
     return_url = f"{base}/v1/auth/whatsapp/return"
-    await _post_whatsapp_graph(
+    sent = await _post_whatsapp_graph(
         {
             "messaging_product": "whatsapp",
             "recipient_type": "individual",
@@ -370,6 +392,20 @@ async def _send_whatsapp_verified_cta(recipient_phone: str) -> None:
             },
         }
     )
+    if not sent:
+        await _post_whatsapp_graph(
+            {
+                "messaging_product": "whatsapp",
+                "to": recipient_phone.lstrip("+"),
+                "type": "text",
+                "text": {
+                    "body": (
+                        "Waad ku guulaysatay inaad xaqiijiso akoonkaaga *Aqoonle*!\n"
+                        f"Ku noqo app-ka halkan: {return_url}"
+                    )
+                },
+            }
+        )
 
 
 async def _send_whatsapp_invalid_or_help(recipient_phone: str, *, is_code_attempt: bool) -> None:
@@ -491,9 +527,14 @@ async def receive_whatsapp_message(
     if not has_incoming_message or not sender_phone:
         return {"status": "ignored", "reason": "no_incoming_message"}
 
+    bot_clean = (settings.WHATSAPP_BOT_NUMBER or "").lstrip("+")
+    if bot_clean and sender_phone.lstrip("+") == bot_clean:
+        return {"status": "ignored", "reason": "self_echo"}
+
     if not message_text or not message_text.upper().startswith("A+V"):
-        await _send_whatsapp_reaction(sender_phone, message_id, "❌")
-        await _send_whatsapp_invalid_or_help(sender_phone, is_code_attempt=False)
+        if _allow_wa_invalid_reply(sender_phone):
+            await _send_whatsapp_reaction(sender_phone, message_id, "❌")
+            await _send_whatsapp_invalid_or_help(sender_phone, is_code_attempt=False)
         return {"status": "ignored", "reason": "not_verification_code"}
 
     code = message_text.upper()
@@ -514,26 +555,28 @@ async def receive_whatsapp_message(
         existing = existing_res.scalar_one_or_none()
         if existing and existing.status == "verified":
             logger.info("WhatsApp verification code already used.")
-            await _send_whatsapp_reaction(sender_phone, message_id, "❌")
-            await _post_whatsapp_graph(
-                {
-                    "messaging_product": "whatsapp",
-                    "to": sender_phone.lstrip("+"),
-                    "type": "text",
-                    "text": {
-                        "body": (
-                            "Koodhkan xaqiijinta horey ayaa loo isticmaalay.\n"
-                            "Fadlan ku noqo app-ka Aqoonle oo taabo *Continue with WhatsApp* "
-                            "si aad koodh cusub u hesho."
-                        )
-                    },
-                }
-            )
+            if _allow_wa_invalid_reply(sender_phone):
+                await _send_whatsapp_reaction(sender_phone, message_id, "❌")
+                await _post_whatsapp_graph(
+                    {
+                        "messaging_product": "whatsapp",
+                        "to": sender_phone.lstrip("+"),
+                        "type": "text",
+                        "text": {
+                            "body": (
+                                "Koodhkan xaqiijinta horey ayaa loo isticmaalay.\n"
+                                "Fadlan ku noqo app-ka Aqoonle oo taabo *Continue with WhatsApp* "
+                                "si aad koodh cusub u hesho."
+                            )
+                        },
+                    }
+                )
             return {"status": "failed", "reason": "code_already_used"}
 
         logger.warning("WhatsApp verification code not found or expired.")
-        await _send_whatsapp_reaction(sender_phone, message_id, "❌")
-        await _send_whatsapp_invalid_or_help(sender_phone, is_code_attempt=True)
+        if _allow_wa_invalid_reply(sender_phone):
+            await _send_whatsapp_reaction(sender_phone, message_id, "❌")
+            await _send_whatsapp_invalid_or_help(sender_phone, is_code_attempt=True)
         return {"status": "failed", "reason": "code_not_found_or_expired"}
 
     phone_to_use = normalize_phone(sender_phone)
