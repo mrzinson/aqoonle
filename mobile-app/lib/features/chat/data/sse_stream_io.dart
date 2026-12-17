@@ -16,8 +16,8 @@ Stream<List<int>> postSseStream({
 }) async* {
   final dio = Dio(
     BaseOptions(
-      connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(seconds: 90),
+      connectTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(seconds: 180),
       headers: {
         'Content-Type': 'application/json',
         'Accept': 'text/event-stream',
@@ -49,7 +49,17 @@ Stream<List<int>> postSseStream({
   if (stream == null) {
     throw const ApiFailure('Empty response stream.');
   }
-  await for (final Uint8List chunk in stream) {
-    yield chunk;
+  try {
+    await for (final Uint8List chunk in stream) {
+      yield chunk;
+    }
+  } on DioException catch (e) {
+    if (e.type == DioExceptionType.connectionError ||
+        e.type == DioExceptionType.connectionTimeout ||
+        e.type == DioExceptionType.sendTimeout ||
+        e.type == DioExceptionType.receiveTimeout) {
+      throw const NoInternetFailure('No internet connection.');
+    }
+    throw ApiFailure('Connection interrupted (${e.message ?? 'network'}).');
   }
 }

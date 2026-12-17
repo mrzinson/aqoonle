@@ -1144,14 +1144,22 @@ class _FormattedAiContent extends StatelessWidget {
       lastEnd = match.end;
     }
 
+    final sanitized = line.replaceAll('**', '');
+    // Fallback if unmatched ** remained
     if (lastEnd < line.length) {
-      spans.add(TextSpan(text: line.substring(lastEnd)));
+      spans.add(
+        TextSpan(text: line.substring(lastEnd).replaceAll('**', '')),
+      );
     }
 
-    final hasArabic = RegExp(r'[\u0600-\u06FF]').hasMatch(line);
+    // Only set RTL when the line actually starts with Arabic (after leading symbols)
+    // so "1 = أ" or Somali sentences with Arabic quotes do not reverse punctuation.
+    final leadStripped =
+        sanitized.replaceFirst(RegExp(r'^[\s\*\-#\d\.\)>]+'), '');
+    final startsWithArabic = RegExp(r'^[\u0600-\u06FF]').hasMatch(leadStripped);
 
     return RichText(
-      textDirection: hasArabic ? TextDirection.rtl : null,
+      textDirection: startsWithArabic ? TextDirection.rtl : null,
       text: TextSpan(
         style: TextStyle(
           fontSize: baseFontSize,

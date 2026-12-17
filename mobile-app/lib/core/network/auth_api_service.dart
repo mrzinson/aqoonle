@@ -94,14 +94,41 @@ class AuthApiService {
   static const _tokenKey = 'aqoonle_jwt_token';
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
 
-  Dio get _dio => Dio(
-        BaseOptions(
-          baseUrl: baseUrl,
-          connectTimeout: const Duration(seconds: 15),
-          receiveTimeout: const Duration(seconds: 30),
-          headers: const {'Content-Type': 'application/json'},
-        ),
-      );
+  Dio get _dio {
+    final d = Dio(
+      BaseOptions(
+        baseUrl: baseUrl,
+        connectTimeout: const Duration(seconds: 45),
+        receiveTimeout: const Duration(seconds: 60),
+        headers: const {'Content-Type': 'application/json'},
+      ),
+    );
+    d.interceptors.add(
+      InterceptorsWrapper(
+        onError: (err, handler) async {
+          final retried = err.requestOptions.extra['_retried'] == true;
+          final status = err.response?.statusCode;
+          final isTransient = err.type == DioExceptionType.connectionTimeout ||
+              err.type == DioExceptionType.connectionError ||
+              err.type == DioExceptionType.receiveTimeout ||
+              (status != null &&
+                  (status == 502 || status == 503 || status == 504));
+          if (!retried && isTransient) {
+            err.requestOptions.extra['_retried'] = true;
+            await Future<void>.delayed(const Duration(milliseconds: 1200));
+            try {
+              final res = await d.fetch<dynamic>(err.requestOptions);
+              return handler.resolve(res);
+            } on DioException catch (retryErr) {
+              return handler.next(retryErr);
+            }
+          }
+          return handler.next(err);
+        },
+      ),
+    );
+    return d;
+  }
 
   Future<void> saveToken(String token) async {
     await _storage.write(key: _tokenKey, value: token);
@@ -117,8 +144,13 @@ class AuthApiService {
       return data['detail'] as String;
     }
     if (e.type == DioExceptionType.connectionTimeout ||
+        e.type == DioExceptionType.receiveTimeout ||
         e.type == DioExceptionType.connectionError) {
       return 'Could not reach the server. Check your internet connection.';
+    }
+    final status = e.response?.statusCode;
+    if (status != null) {
+      return 'Request failed (HTTP $status). Please try again.';
     }
     return 'Request failed. Please try again.';
   }
@@ -156,7 +188,9 @@ class AuthApiService {
         );
         _googleInitialized = true;
       }
-      final account = await GoogleSignIn.instance.authenticate();
+      final account = await GoogleSignIn.instance.authenticate(
+        scopeHint: const ['email', 'profile'],
+      );
       final idToken = account.authentication.idToken;
       if (idToken == null || idToken.isEmpty) {
         throw const ApiFailure(
@@ -174,8 +208,10 @@ class AuthApiService {
       if (e.code == GoogleSignInExceptionCode.canceled) {
         return null;
       }
+      final desc = (e.description ?? '').trim();
+      final detail = desc.isNotEmpty ? ': $desc' : '';
       throw ApiFailure(
-        'Google Sign-In failed (${e.code.name}). Please try again.',
+        'Google Sign-In failed (${e.code.name}$detail). Please try again.',
       );
     } on DioException catch (e) {
       throw ApiFailure(_extractError(e));
