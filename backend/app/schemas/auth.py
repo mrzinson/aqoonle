@@ -40,7 +40,7 @@ class AuthResponse(BaseModel):
 
 
 class WhatsAppInitiateRequest(BaseModel):
-    phone: str = Field(..., description="Phone number including country code, e.g. +25261xxxxxxx")
+    phone: str | None = Field(None, description="Optional phone number including country code")
 
 
 class WhatsAppInitiateResponse(BaseModel):

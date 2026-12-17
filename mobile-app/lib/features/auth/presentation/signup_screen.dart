@@ -135,22 +135,10 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
 
   Future<void> _handleWhatsAppSignup() async {
     setState(() => _errorText = null);
-    final rawDigits = _phoneController.text.replaceAll(RegExp(r'\D'), '');
-    String? targetPhone;
-    if (_method == AuthMethod.phone && rawDigits.length >= 7) {
-      targetPhone = '+252 $rawDigits';
-    } else {
-      targetPhone = await promptWhatsAppPhoneDialog(
-        context,
-        initialDigits: rawDigits.isNotEmpty ? '+252 $rawDigits' : '',
-      );
-    }
-
-    if (!mounted || targetPhone == null) return;
     context.push(
       AppRoutes.whatsappVerify,
       extra: {
-        'phone': targetPhone,
+        'phone': '',
         'nextRoute': AppRoutes.onboardingCurriculum,
       },
     );

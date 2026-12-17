@@ -161,11 +161,12 @@ class AuthApiService {
     }
   }
 
-  Future<WhatsAppSessionData> initiateWhatsApp(String phone) async {
+  Future<WhatsAppSessionData> initiateWhatsApp([String? phone]) async {
     try {
+      final clean = phone?.trim();
       final res = await _dio.post<Map<String, dynamic>>(
         '/v1/auth/whatsapp/initiate',
-        data: {'phone': phone},
+        data: (clean != null && clean.isNotEmpty) ? {'phone': clean} : const {},
       );
       final data = res.data!;
       return WhatsAppSessionData(
@@ -175,6 +176,29 @@ class AuthApiService {
       );
     } on DioException catch (e) {
       throw ApiFailure(_extractError(e));
+    }
+  }
+
+  Future<AuthResultData?> getMe() async {
+    final token = await getToken();
+    if (token == null || token.isEmpty || !isConfigured) return null;
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        '/v1/auth/me',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      final userJson = res.data;
+      if (userJson == null) return null;
+      return AuthResultData.fromJson({
+        'access_token': token,
+        'user': userJson,
+      });
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) {
+        await clearToken();
+        return null;
+      }
+      rethrow;
     }
   }
 

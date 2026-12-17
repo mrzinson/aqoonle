@@ -1,5 +1,11 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../network/auth_api_service.dart';
 
 class ChatThreadSummary {
   final String id;
@@ -130,7 +136,75 @@ class StudentState {
 }
 
 class StudentNotifier extends StateNotifier<StudentState> {
-  StudentNotifier() : super(const StudentState());
+  static const _prefsKey = 'aqoonle_student_state_v1';
+
+  StudentNotifier([super.initialState = const StudentState()]);
+
+  static Future<StudentState> loadPersistedState() async {
+    try {
+      final token = await AuthApiService.instance.getToken();
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_prefsKey);
+      if (raw == null || raw.isEmpty) {
+        if (token != null && token.isNotEmpty) {
+          return const StudentState(isLoggedIn: true, acceptedTerms: true);
+        }
+        return const StudentState(isLoggedIn: false);
+      }
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      final hasToken = token != null && token.isNotEmpty;
+      final loggedIn = hasToken || (map['isLoggedIn'] == true);
+      final brightStr = map['brightnessOverride'] as String?;
+      Brightness? brightness;
+      if (brightStr == 'dark') brightness = Brightness.dark;
+      if (brightStr == 'light') brightness = Brightness.light;
+      return StudentState(
+        phone: map['phone'] as String?,
+        email: map['email'] as String?,
+        name: (map['name'] as String?) ?? 'Student',
+        curriculum: (map['curriculum'] as String?) ?? 'somaliland',
+        state: map['state'] as String?,
+        grade: (map['grade'] as int?) ?? 12,
+        age: map['age'] as int?,
+        acceptedTerms: map['acceptedTerms'] == true,
+        language: (map['language'] as String?) ?? 'en',
+        isLoggedIn: loggedIn,
+        textbooksOnly: map['textbooksOnly'] == true,
+        activeSubject: (map['activeSubject'] as String?) ?? 'All Subjects',
+        brightnessOverride: brightness,
+      );
+    } catch (_) {
+      return const StudentState(isLoggedIn: false);
+    }
+  }
+
+  void _persist() {
+    unawaited(_writeToPrefs(state));
+  }
+
+  static Future<void> _writeToPrefs(StudentState s) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final payload = <String, dynamic>{
+        'phone': s.phone,
+        'email': s.email,
+        'name': s.name,
+        'curriculum': s.curriculum,
+        'state': s.state,
+        'grade': s.grade,
+        'age': s.age,
+        'acceptedTerms': s.acceptedTerms,
+        'language': s.language,
+        'isLoggedIn': s.isLoggedIn,
+        'textbooksOnly': s.textbooksOnly,
+        'activeSubject': s.activeSubject,
+        'brightnessOverride': s.brightnessOverride == Brightness.dark
+            ? 'dark'
+            : (s.brightnessOverride == Brightness.light ? 'light' : null),
+      };
+      await prefs.setString(_prefsKey, jsonEncode(payload));
+    } catch (_) {}
+  }
 
   void completeAuth({
     String? name,
@@ -145,6 +219,7 @@ class StudentNotifier extends StateNotifier<StudentState> {
       acceptedTerms: acceptedTerms ?? state.acceptedTerms,
       isLoggedIn: true,
     );
+    _persist();
   }
 
   void completeAgeAndTerms({
@@ -155,43 +230,52 @@ class StudentNotifier extends StateNotifier<StudentState> {
       age: age,
       acceptedTerms: acceptedTerms,
     );
+    _persist();
   }
 
   void setName(String name) {
     final trimmed = name.trim();
     if (trimmed.isNotEmpty) {
       state = state.copyWith(name: trimmed);
+      _persist();
     }
   }
 
   void setCurriculum(String curriculum, {String? federalState}) {
     state = state.copyWith(curriculum: curriculum, state: federalState);
+    _persist();
   }
 
   void setGrade(int grade) {
     state = state.copyWith(grade: grade);
+    _persist();
   }
 
   void setLanguage(String language) {
     state = state.copyWith(language: language);
+    _persist();
   }
 
   void toggleTextbooksOnly(bool value) {
     state = state.copyWith(textbooksOnly: value);
+    _persist();
   }
 
   void setActiveSubject(String subject) {
     state = state.copyWith(activeSubject: subject);
+    _persist();
   }
 
   void setDarkMode(bool isDark) {
     state = state.copyWith(
       brightnessOverride: isDark ? Brightness.dark : Brightness.light,
     );
+    _persist();
   }
 
   void setSystemTheme() {
     state = state.copyWith(clearBrightnessOverride: true);
+    _persist();
   }
 
   void setHapticsEnabled(bool value) {
@@ -270,6 +354,13 @@ class StudentNotifier extends StateNotifier<StudentState> {
 
   void logout() {
     state = const StudentState(isLoggedIn: false);
+    unawaited(AuthApiService.instance.clearToken());
+    unawaited(() async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(_prefsKey);
+      } catch (_) {}
+    }());
   }
 }
 

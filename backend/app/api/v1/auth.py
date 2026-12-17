@@ -5,6 +5,7 @@ from typing import Annotated
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -252,15 +253,19 @@ async def initiate_whatsapp_verification(
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """
-    Step 1: Student submits phone number.
+    Step 1: Student taps Continue with WhatsApp (or optionally supplies phone).
     Server generates an 'A+V******' verification code and returns a pre-filled WhatsApp deep link.
     """
-    clean_phone = normalize_phone(data.phone)
-    if len(clean_phone) < 10:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Enter a valid phone number including country code.",
-        )
+    raw_phone = (data.phone or "").strip()
+    if raw_phone:
+        clean_phone = normalize_phone(raw_phone)
+        if len(clean_phone) < 10:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Enter a valid phone number including country code.",
+            )
+    else:
+        clean_phone = "pending_auto"
 
     code = generate_whatsapp_code()
     session_token = generate_session_token()
@@ -302,29 +307,135 @@ async def verify_webhook_hub(
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Verification token mismatch")
 
 
-async def _send_whatsapp_confirmation(recipient_phone: str) -> None:
-    """Optionally sends a brief confirmation back to the student via Meta Cloud API."""
+async def _post_whatsapp_graph(payload: dict) -> None:
     if not settings.WHATSAPP_API_TOKEN or not settings.WHATSAPP_PHONE_NUMBER_ID:
         return
-
     url = f"https://graph.facebook.com/v21.0/{settings.WHATSAPP_PHONE_NUMBER_ID}/messages"
-    payload = {
-        "messaging_product": "whatsapp",
-        "to": recipient_phone.lstrip("+"),
-        "type": "text",
-        "text": {
-            "body": "Aqoonle: Your number is verified! Return to the Aqoonle app to continue."
-        },
-    }
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        async with httpx.AsyncClient(timeout=6.0) as client:
             await client.post(
                 url,
                 headers={"Authorization": f"Bearer {settings.WHATSAPP_API_TOKEN}"},
                 json=payload,
             )
     except httpx.HTTPError:
-        logger.warning("Failed to send WhatsApp confirmation message.")
+        logger.warning("Failed to send WhatsApp Cloud API message.")
+
+
+async def _send_whatsapp_reaction(recipient_phone: str, message_id: str | None, emoji: str) -> None:
+    if not message_id or not recipient_phone:
+        return
+    await _post_whatsapp_graph(
+        {
+            "messaging_product": "whatsapp",
+            "recipient_type": "individual",
+            "to": recipient_phone.lstrip("+"),
+            "type": "reaction",
+            "reaction": {"message_id": message_id, "emoji": emoji},
+        }
+    )
+
+
+async def _send_whatsapp_verified_cta(recipient_phone: str) -> None:
+    """Sends a free 24h-window interactive CTA button returning the student to Aqoonle."""
+    base = (settings.API_BASE_URL or "https://aqoonle.onrender.com").rstrip("/")
+    return_url = f"{base}/v1/auth/whatsapp/return"
+    await _post_whatsapp_graph(
+        {
+            "messaging_product": "whatsapp",
+            "recipient_type": "individual",
+            "to": recipient_phone.lstrip("+"),
+            "type": "interactive",
+            "interactive": {
+                "type": "cta_url",
+                "body": {
+                    "text": (
+                        "Waad ku guulaysatay inaad xaqiijiso akoonkaaga *Aqoonle*!\n\n"
+                        "Taabo badhanka hoose si aad app-ka ugu noqoto hadda."
+                    )
+                },
+                "action": {
+                    "name": "cta_url",
+                    "parameters": {
+                        "display_text": "Ku noqo Aqoonle",
+                        "url": return_url,
+                    },
+                },
+            },
+        }
+    )
+
+
+async def _send_whatsapp_invalid_or_help(recipient_phone: str, *, is_code_attempt: bool) -> None:
+    text = (
+        "Koodhkan xaqiijinta wuu khaldan yahay ama wuu dhacay.\n"
+        "Fadlan ku noqo app-ka Aqoonle oo mar kale taabo *Continue with WhatsApp* si aad koodh cusub u hesho, "
+        "ama la hadal kooxda caawinta Aqoonle:"
+        if is_code_attempt
+        else "Fariintaadu ma aha koodh xaqiijin ah. Bot-kan waxaa loogu talagalay inuu aqbalo koodhka "
+        "xaqiijinta Aqoonle oo keliya (tusaale A+V...).\n\n"
+        "Soo dir koodh sax ah ama la hadal kooxda caawinta Aqoonle:"
+    )
+    to_number = recipient_phone.lstrip("+")
+    await _post_whatsapp_graph(
+        {
+            "messaging_product": "whatsapp",
+            "to": to_number,
+            "type": "text",
+            "text": {"body": text},
+        }
+    )
+    await _post_whatsapp_graph(
+        {
+            "messaging_product": "whatsapp",
+            "to": to_number,
+            "type": "contacts",
+            "contacts": [
+                {
+                    "name": {
+                        "formatted_name": "Aqoonle Support",
+                        "first_name": "Aqoonle",
+                        "last_name": "Support",
+                    },
+                    "phones": [
+                        {
+                            "phone": "+252659119779",
+                            "type": "WORK",
+                            "wa_id": "252659119779",
+                        }
+                    ],
+                }
+            ],
+        }
+    )
+
+
+@router.get("/whatsapp/return", response_class=HTMLResponse)
+async def whatsapp_return_redirect():
+    """Redirects the student from WhatsApp CTA button straight back into the Aqoonle app."""
+    html = """<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Aqoonle</title>
+  <style>
+    body { font-family: -apple-system, sans-serif; display:flex; min-height:100vh; align-items:center; justify-content:center; margin:0; background:#0F0F10; color:#fff; text-align:center; padding:24px; }
+    .btn { display:inline-block; margin-top:16px; padding:14px 26px; border-radius:14px; background:#FF7A45; color:#fff; text-decoration:none; font-weight:700; }
+  </style>
+  <script>
+    window.onload = function() { window.location.href = "aqoonle://verified"; };
+  </script>
+</head>
+<body>
+  <div>
+    <h2>Waad ku guulaysatay!</h2>
+    <p>Ku noqo app-ka Aqoonle si aad u sii wadato.</p>
+    <a class="btn" href="aqoonle://verified">Fur Aqoonle</a>
+  </div>
+</body>
+</html>"""
+    return HTMLResponse(content=html)
 
 
 @router.post("/whatsapp/webhook")
@@ -351,22 +462,32 @@ async def receive_whatsapp_message(
 
     message_text: str | None = None
     sender_phone: str | None = None
+    message_id: str | None = None
+    has_incoming_message = False
 
     if "entry" in payload:
         try:
             changes = payload["entry"][0]["changes"][0]["value"]
-            if "messages" in changes:
+            if "messages" in changes and changes["messages"]:
+                has_incoming_message = True
                 msg = changes["messages"][0]
+                message_id = msg.get("id")
+                sender_phone = msg.get("from")
                 if msg.get("type") == "text":
                     message_text = msg["text"]["body"].strip()
-                sender_phone = msg.get("from")
         except (IndexError, KeyError, TypeError):
             pass
     elif "message" in payload and "phone" in payload and not settings.is_production:
+        has_incoming_message = True
         message_text = str(payload["message"]).strip()
         sender_phone = str(payload["phone"]).strip()
 
+    if not has_incoming_message or not sender_phone:
+        return {"status": "ignored", "reason": "no_incoming_message"}
+
     if not message_text or not message_text.upper().startswith("A+V"):
+        await _send_whatsapp_reaction(sender_phone, message_id, "❌")
+        await _send_whatsapp_invalid_or_help(sender_phone, is_code_attempt=False)
         return {"status": "ignored", "reason": "not_verification_code"}
 
     code = message_text.upper()
@@ -382,9 +503,11 @@ async def receive_whatsapp_message(
 
     if not verification:
         logger.warning("WhatsApp verification code not found or expired.")
+        await _send_whatsapp_reaction(sender_phone, message_id, "❌")
+        await _send_whatsapp_invalid_or_help(sender_phone, is_code_attempt=True)
         return {"status": "failed", "reason": "code_not_found_or_expired"}
 
-    phone_to_use = normalize_phone(sender_phone) if sender_phone else verification.phone
+    phone_to_use = normalize_phone(sender_phone)
     user_result = await db.execute(select(User).where(User.phone == phone_to_use))
     user = user_result.scalar_one_or_none()
 
@@ -399,12 +522,14 @@ async def receive_whatsapp_message(
         db.add(user)
         await db.flush()
 
+    verification.phone = phone_to_use
     verification.status = "verified"
     verification.user_id = user.id
     verification.verified_at = now
     await db.commit()
 
-    await _send_whatsapp_confirmation(phone_to_use)
+    await _send_whatsapp_reaction(sender_phone, message_id, "✅")
+    await _send_whatsapp_verified_cta(sender_phone)
     logger.info("Student verified via WhatsApp (user_id=%s).", user.id)
     return {"status": "success", "user_id": user.id}
 

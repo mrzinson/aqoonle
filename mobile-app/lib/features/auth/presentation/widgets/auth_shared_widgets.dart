@@ -371,18 +371,10 @@ class AuthSocialButtons extends StatelessWidget {
         const SizedBox(height: AppSpacing.s12),
         _SocialPillButton(
           label: 'Continue with WhatsApp',
-          leading: Container(
+          leading: const SizedBox(
             width: 22,
             height: 22,
-            decoration: const BoxDecoration(
-              color: Color(0xFF25D366),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              CupertinoIcons.chat_bubble_fill,
-              size: 12,
-              color: CupertinoColors.white,
-            ),
+            child: CustomPaint(painter: _WhatsAppLogoPainter()),
           ),
           onPressed: onWhatsAppTap,
         ),
@@ -511,6 +503,61 @@ class _GoogleGLogoPainter extends CustomPainter {
       Offset(center.dx + radius, center.dy),
       barPaint,
     );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Crisp custom-drawn official WhatsApp speech-bubble + phone handset mark.
+class _WhatsAppLogoPainter extends CustomPainter {
+  const _WhatsAppLogoPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final center = Offset(w * 0.52, h * 0.48);
+    final outerR = w * 0.46;
+
+    // Green circular badge
+    final bgPaint = Paint()..color = const Color(0xFF25D366);
+    canvas.drawCircle(Offset(w / 2, h / 2), w * 0.48, bgPaint);
+
+    // White speech-bubble outline + bottom-left tail
+    final bubblePaint = Paint()
+      ..color = CupertinoColors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.085
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final rect = Rect.fromCircle(center: center, radius: outerR * 0.62);
+    // Draw almost full circle leaving gap at bottom-left for the tail
+    canvas.drawArc(rect, 2.55, 5.45, false, bubblePaint);
+
+    final tailPath = Path()
+      ..moveTo(center.dx - outerR * 0.50, center.dy + outerR * 0.36)
+      ..lineTo(center.dx - outerR * 0.66, center.dy + outerR * 0.66)
+      ..lineTo(center.dx - outerR * 0.28, center.dy + outerR * 0.54);
+    canvas.drawPath(tailPath, bubblePaint);
+
+    // Crisp phone handset inside the bubble
+    final phonePaint = Paint()
+      ..color = CupertinoColors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.105
+      ..strokeCap = StrokeCap.round;
+
+    final phonePath = Path()
+      ..moveTo(center.dx - outerR * 0.24, center.dy - outerR * 0.24)
+      ..quadraticBezierTo(
+        center.dx - outerR * 0.26,
+        center.dy + outerR * 0.22,
+        center.dx + outerR * 0.24,
+        center.dy + outerR * 0.24,
+      );
+    canvas.drawPath(phonePath, phonePaint);
   }
 
   @override

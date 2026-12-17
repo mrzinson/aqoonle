@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     # Application
     APP_NAME: str = "Aqoonle"
     APP_ENV: str = "development"
+    API_BASE_URL: str = "https://aqoonle.onrender.com"
     DEBUG: bool = False
     API_V1_PREFIX: str = "/v1"
     SECRET_KEY: str = Field(default=_DEFAULT_INSECURE_SECRET)

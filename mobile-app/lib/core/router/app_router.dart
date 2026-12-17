@@ -34,112 +34,116 @@ class AppRoutes {
   static const String aiExam = '/ai-exam';
 }
 
-final GoRouter appRouter = GoRouter(
-  initialLocation: AppRoutes.onboarding,
-  routes: [
-    GoRoute(
-      path: AppRoutes.onboarding,
-      pageBuilder: (context, state) => const CupertinoPage(
-        child: OnboardingScreen(),
+GoRouter createAppRouter({String initialLocation = AppRoutes.onboarding}) {
+  return GoRouter(
+    initialLocation: initialLocation,
+    routes: [
+      GoRoute(
+        path: AppRoutes.onboarding,
+        pageBuilder: (context, state) => const CupertinoPage(
+          child: OnboardingScreen(),
+        ),
       ),
-    ),
-    GoRoute(
-      path: AppRoutes.chat,
-      pageBuilder: (context, state) => const CupertinoPage(
-        child: ChatScreen(),
+      GoRoute(
+        path: AppRoutes.chat,
+        pageBuilder: (context, state) => const CupertinoPage(
+          child: ChatScreen(),
+        ),
       ),
-    ),
-    GoRoute(
-      path: AppRoutes.login,
-      pageBuilder: (context, state) => const CupertinoPage(
-        child: LoginScreen(),
+      GoRoute(
+        path: AppRoutes.login,
+        pageBuilder: (context, state) => const CupertinoPage(
+          child: LoginScreen(),
+        ),
       ),
-    ),
-    GoRoute(
-      path: AppRoutes.signup,
-      pageBuilder: (context, state) => const CupertinoPage(
-        child: SignupScreen(),
+      GoRoute(
+        path: AppRoutes.signup,
+        pageBuilder: (context, state) => const CupertinoPage(
+          child: SignupScreen(),
+        ),
       ),
-    ),
-    GoRoute(
-      path: AppRoutes.whatsappVerify,
-      pageBuilder: (context, state) {
-        final extra = state.extra;
-        String phone = '+252 61 000 0000';
-        String nextRoute = AppRoutes.onboardingCurriculum;
-        if (extra is String) {
-          phone = extra;
-        } else if (extra is Map<String, dynamic>) {
-          phone = extra['phone'] as String? ?? phone;
-          nextRoute = extra['nextRoute'] as String? ?? nextRoute;
-        }
-        return CupertinoPage(
-          child: WhatsAppVerifyScreen(
-            phone: phone,
-            nextRoute: nextRoute,
-          ),
-        );
-      },
-    ),
-    GoRoute(
-      path: AppRoutes.onboardingCurriculum,
-      pageBuilder: (context, state) => const CupertinoPage(
-        child: CurriculumScreen(),
+      GoRoute(
+        path: AppRoutes.whatsappVerify,
+        pageBuilder: (context, state) {
+          final extra = state.extra;
+          String phone = '+252 61 000 0000';
+          String nextRoute = AppRoutes.onboardingCurriculum;
+          if (extra is String) {
+            phone = extra;
+          } else if (extra is Map<String, dynamic>) {
+            phone = extra['phone'] as String? ?? phone;
+            nextRoute = extra['nextRoute'] as String? ?? nextRoute;
+          }
+          return CupertinoPage(
+            child: WhatsAppVerifyScreen(
+              phone: phone,
+              nextRoute: nextRoute,
+            ),
+          );
+        },
       ),
-    ),
-    GoRoute(
-      path: AppRoutes.onboardingGrade,
-      pageBuilder: (context, state) => const CupertinoPage(
-        child: GradeScreen(),
+      GoRoute(
+        path: AppRoutes.onboardingCurriculum,
+        pageBuilder: (context, state) => const CupertinoPage(
+          child: CurriculumScreen(),
+        ),
       ),
-    ),
-    GoRoute(
-      path: AppRoutes.onboardingAgeTerms,
-      pageBuilder: (context, state) => const CupertinoPage(
-        child: AgeTermsScreen(),
+      GoRoute(
+        path: AppRoutes.onboardingGrade,
+        pageBuilder: (context, state) => const CupertinoPage(
+          child: GradeScreen(),
+        ),
       ),
-    ),
-    GoRoute(
-      path: AppRoutes.library,
-      pageBuilder: (context, state) => const CupertinoPage(
-        child: LibraryScreen(),
+      GoRoute(
+        path: AppRoutes.onboardingAgeTerms,
+        pageBuilder: (context, state) => const CupertinoPage(
+          child: AgeTermsScreen(),
+        ),
       ),
-    ),
-    GoRoute(
-      path: AppRoutes.exams,
-      pageBuilder: (context, state) => const CupertinoPage(
-        child: ExamsScreen(),
+      GoRoute(
+        path: AppRoutes.library,
+        pageBuilder: (context, state) => const CupertinoPage(
+          child: LibraryScreen(),
+        ),
       ),
-    ),
-    GoRoute(
-      path: AppRoutes.profile,
-      pageBuilder: (context, state) => const CupertinoPage(
-        child: ProfileScreen(),
+      GoRoute(
+        path: AppRoutes.exams,
+        pageBuilder: (context, state) => const CupertinoPage(
+          child: ExamsScreen(),
+        ),
       ),
-    ),
-    GoRoute(
-      path: AppRoutes.settings,
-      pageBuilder: (context, state) => const CupertinoPage(
-        child: SettingsScreen(),
+      GoRoute(
+        path: AppRoutes.profile,
+        pageBuilder: (context, state) => const CupertinoPage(
+          child: ProfileScreen(),
+        ),
       ),
-    ),
-    GoRoute(
-      path: AppRoutes.billing,
-      pageBuilder: (context, state) => const CupertinoPage(
-        child: BillingScreen(),
+      GoRoute(
+        path: AppRoutes.settings,
+        pageBuilder: (context, state) => const CupertinoPage(
+          child: SettingsScreen(),
+        ),
       ),
-    ),
-    GoRoute(
-      path: AppRoutes.usage,
-      pageBuilder: (context, state) => const CupertinoPage(
-        child: UsageLimitsScreen(),
+      GoRoute(
+        path: AppRoutes.billing,
+        pageBuilder: (context, state) => const CupertinoPage(
+          child: BillingScreen(),
+        ),
       ),
-    ),
-    GoRoute(
-      path: AppRoutes.aiExam,
-      pageBuilder: (context, state) => const CupertinoPage(
-        child: AiExamSetupScreen(),
+      GoRoute(
+        path: AppRoutes.usage,
+        pageBuilder: (context, state) => const CupertinoPage(
+          child: UsageLimitsScreen(),
+        ),
       ),
-    ),
-  ],
-);
+      GoRoute(
+        path: AppRoutes.aiExam,
+        pageBuilder: (context, state) => const CupertinoPage(
+          child: AiExamSetupScreen(),
+        ),
+      ),
+    ],
+  );
+}
+
+final GoRouter appRouter = createAppRouter();

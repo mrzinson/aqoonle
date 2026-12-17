@@ -30,17 +30,20 @@ class WhatsAppVerifyScreen extends ConsumerStatefulWidget {
       _WhatsAppVerifyScreenState();
 }
 
-class _WhatsAppVerifyScreenState extends ConsumerState<WhatsAppVerifyScreen> {
+class _WhatsAppVerifyScreenState extends ConsumerState<WhatsAppVerifyScreen>
+    with WidgetsBindingObserver {
   String _verificationCode = 'A+V924185';
   String? _sessionToken;
   String? _whatsappUrl;
   String? _errorText;
   bool _isLoading = false;
+  bool _launchedOnce = false;
   Timer? _pollTimer;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (AuthApiService.isConfigured) {
       _initiateVerification();
     } else {
@@ -52,8 +55,16 @@ class _WhatsAppVerifyScreenState extends ConsumerState<WhatsAppVerifyScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pollTimer?.cancel();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkVerificationOnce();
+    }
   }
 
   Future<void> _initiateVerification() async {
@@ -72,6 +83,10 @@ class _WhatsAppVerifyScreenState extends ConsumerState<WhatsAppVerifyScreen> {
         _isLoading = false;
       });
       _startPolling();
+      if (!_launchedOnce) {
+        _launchedOnce = true;
+        unawaited(_openWhatsApp());
+      }
     } on ApiFailure catch (e) {
       if (!mounted) return;
       setState(() {
@@ -83,37 +98,56 @@ class _WhatsAppVerifyScreenState extends ConsumerState<WhatsAppVerifyScreen> {
 
   void _startPolling() {
     _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(const Duration(seconds: 3), (_) async {
-      final token = _sessionToken;
-      if (token == null || !mounted) return;
-      try {
-        final auth = await AuthApiService.instance.checkWhatsApp(token);
-        if (auth != null && mounted) {
-          _pollTimer?.cancel();
-          ref.read(studentProvider.notifier).completeAuth(
-                name: auth.name,
-                phone: auth.phone ?? widget.phone,
-                email: auth.email,
-                acceptedTerms: auth.acceptedTerms,
-              );
-          context.go(
-            auth.acceptedTerms
-                ? AppRoutes.chat
-                : AppRoutes.onboardingCurriculum,
-          );
-        }
-      } on ApiFailure {
-        // Keep polling silently until expired or user retries
-      }
+    _pollTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      _checkVerificationOnce();
     });
+  }
+
+  Future<void> _checkVerificationOnce() async {
+    final token = _sessionToken;
+    if (token == null || !mounted) return;
+    try {
+      final auth = await AuthApiService.instance.checkWhatsApp(token);
+      if (auth != null && mounted) {
+        _pollTimer?.cancel();
+        ref.read(studentProvider.notifier).completeAuth(
+              name: auth.name,
+              phone:
+                  auth.phone ?? (widget.phone.isNotEmpty ? widget.phone : null),
+              email: auth.email,
+              acceptedTerms: auth.acceptedTerms,
+            );
+        context.go(
+          auth.acceptedTerms ? AppRoutes.chat : AppRoutes.onboardingCurriculum,
+        );
+      }
+    } on ApiFailure {
+      // Keep polling silently until expired or user retries
+    }
   }
 
   Future<void> _openWhatsApp() async {
     final target = _whatsappUrl;
     if (target == null) return;
     final uri = Uri.parse(target);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && mounted) {
+        setState(() {
+          _errorText =
+              'Could not open WhatsApp automatically. Please tap Open WhatsApp below.';
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _errorText =
+              'Could not open WhatsApp automatically. Please tap Open WhatsApp below.';
+        });
+      }
     }
   }
 
@@ -143,12 +177,12 @@ class _WhatsAppVerifyScreenState extends ConsumerState<WhatsAppVerifyScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Verify with WhatsApp',
+                    'Continue with WhatsApp',
                     style: AppTypography.title1(context),
                   ),
                   const SizedBox(height: AppSpacing.s8),
                   Text(
-                    'We will verify ${widget.phone} in one tap when you send the code below to the official Aqoonle bot.',
+                    'Just tap Send on the pre-filled message in WhatsApp, then return here — we will sign you in automatically.',
                     style: AppTypography.subhead(context),
                   ),
                   const SizedBox(height: AppSpacing.s32),
@@ -157,35 +191,19 @@ class _WhatsAppVerifyScreenState extends ConsumerState<WhatsAppVerifyScreen> {
                       vertical: AppSpacing.s24,
                       horizontal: AppSpacing.s16,
                     ),
-                    borderSide: BorderSide(
-                      color: AppColors.primary(context).withValues(alpha: 0.35),
-                      width: 1.5,
+                    child: Column(
+                      children: [
+                        const CupertinoActivityIndicator(radius: 14),
+                        const SizedBox(height: AppSpacing.s16),
+                        Text(
+                          _isLoading
+                              ? 'Opening WhatsApp...'
+                              : 'Waiting for your WhatsApp message...',
+                          textAlign: TextAlign.center,
+                          style: AppTypography.headline(context),
+                        ),
+                      ],
                     ),
-                    child: _isLoading
-                        ? const Center(child: CupertinoActivityIndicator())
-                        : Column(
-                            children: [
-                              Text(
-                                'VERIFICATION CODE',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 1.0,
-                                  color: AppColors.secondaryLabel(context),
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.s12),
-                              Text(
-                                _verificationCode,
-                                style: TextStyle(
-                                  fontSize: 34,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 2.0,
-                                  color: AppColors.primary(context),
-                                ),
-                              ),
-                            ],
-                          ),
                   ),
                   if (_errorText != null) ...[
                     const SizedBox(height: AppSpacing.s12),
@@ -199,21 +217,13 @@ class _WhatsAppVerifyScreenState extends ConsumerState<WhatsAppVerifyScreen> {
                   ],
                   const SizedBox(height: AppSpacing.s24),
                   IosPrimaryButton(
-                    label: 'Open WhatsApp & Send Code',
+                    label: _errorText != null ? 'Try Again' : 'Open WhatsApp',
                     icon: CupertinoIcons.chat_bubble_2_fill,
-                    onPressed: _isLoading ? null : _openWhatsApp,
-                  ),
-                  const SizedBox(height: AppSpacing.s32),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const CupertinoActivityIndicator(),
-                      const SizedBox(width: AppSpacing.s12),
-                      Text(
-                        'Waiting for your message...',
-                        style: AppTypography.callout(context),
-                      ),
-                    ],
+                    onPressed: _isLoading
+                        ? null
+                        : (_whatsappUrl != null
+                            ? _openWhatsApp
+                            : _initiateVerification),
                   ),
                   const Spacer(),
                   if (!AuthApiService.isConfigured)
