@@ -631,7 +631,12 @@ async def check_whatsapp_verification(
                 user=UserResponse.model_validate(user),
             )
 
-    if datetime.now(UTC) > verification.expires_at:
+    expires_at = (
+        verification.expires_at.replace(tzinfo=UTC)
+        if verification.expires_at.tzinfo is None
+        else verification.expires_at
+    )
+    if datetime.now(UTC) > expires_at:
         verification.status = "expired"
         await db.commit()
         return WhatsAppCheckResponse(status="expired", verified=False)
