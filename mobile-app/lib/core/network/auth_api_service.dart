@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 class ApiFailure implements Exception {
   final String message;
@@ -60,6 +61,13 @@ class AuthApiService {
     'API_BASE_URL',
     defaultValue: '',
   );
+  static const String _envGoogleClientId = String.fromEnvironment(
+    'GOOGLE_CLIENT_ID',
+    defaultValue: '',
+  );
+
+  String? _cachedGoogleClientId;
+  bool _googleInitialized = false;
 
   static String get baseUrl {
     var defined = _envBaseUrl.trim();
@@ -113,6 +121,65 @@ class AuthApiService {
       return 'Could not reach the server. Check your internet connection.';
     }
     return 'Request failed. Please try again.';
+  }
+
+  Future<String> _resolveGoogleClientId() async {
+    if (_envGoogleClientId.trim().isNotEmpty) {
+      return _envGoogleClientId.trim();
+    }
+    if (_cachedGoogleClientId != null && _cachedGoogleClientId!.isNotEmpty) {
+      return _cachedGoogleClientId!;
+    }
+    try {
+      final res = await _dio.get<Map<String, dynamic>>('/v1/auth/config');
+      final id = (res.data?['google_client_id'] as String?)?.trim() ?? '';
+      if (id.isNotEmpty) {
+        _cachedGoogleClientId = id;
+        return id;
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  Future<AuthResultData?> signInWithGoogle() async {
+    final serverClientId = await _resolveGoogleClientId();
+    if (serverClientId.isEmpty) {
+      throw const ApiFailure(
+        'Google Sign-In is not configured yet on the server.',
+      );
+    }
+
+    try {
+      if (!_googleInitialized) {
+        await GoogleSignIn.instance.initialize(
+          serverClientId: serverClientId,
+        );
+        _googleInitialized = true;
+      }
+      final account = await GoogleSignIn.instance.authenticate();
+      final idToken = account.authentication.idToken;
+      if (idToken == null || idToken.isEmpty) {
+        throw const ApiFailure(
+          'Could not get Google ID token. Please try again.',
+        );
+      }
+      final res = await _dio.post<Map<String, dynamic>>(
+        '/v1/auth/google',
+        data: {'id_token': idToken},
+      );
+      final auth = AuthResultData.fromJson(res.data!);
+      await saveToken(auth.accessToken);
+      return auth;
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled) {
+        return null;
+      }
+      throw ApiFailure(
+        'Google Sign-In failed (${e.code.name}). Please try again.',
+      );
+    } on DioException catch (e) {
+      throw ApiFailure(_extractError(e));
+    }
   }
 
   Future<AuthResultData> signup({

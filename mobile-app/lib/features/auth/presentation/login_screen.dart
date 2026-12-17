@@ -171,14 +171,42 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _errorText = null;
       _isGoogleLoading = true;
     });
-    await Future.delayed(const Duration(milliseconds: 300));
-    if (!mounted) return;
-    ref.read(studentProvider.notifier).completeAuth(
-          email: 'student@gmail.com',
-          acceptedTerms: true,
-        );
-    setState(() => _isGoogleLoading = false);
-    context.go(AppRoutes.chat);
+    if (!AuthApiService.isConfigured) {
+      await Future.delayed(const Duration(milliseconds: 300));
+      if (!mounted) return;
+      ref.read(studentProvider.notifier).completeAuth(
+            email: 'student@gmail.com',
+            acceptedTerms: true,
+          );
+      setState(() => _isGoogleLoading = false);
+      context.go(AppRoutes.chat);
+      return;
+    }
+
+    try {
+      final auth = await AuthApiService.instance.signInWithGoogle();
+      if (!mounted) return;
+      if (auth == null) {
+        setState(() => _isGoogleLoading = false);
+        return;
+      }
+      ref.read(studentProvider.notifier).completeAuth(
+            name: auth.name,
+            phone: auth.phone,
+            email: auth.email,
+            acceptedTerms: auth.acceptedTerms,
+          );
+      setState(() => _isGoogleLoading = false);
+      context.go(
+        auth.acceptedTerms ? AppRoutes.chat : AppRoutes.onboardingCurriculum,
+      );
+    } on ApiFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isGoogleLoading = false;
+        _errorText = e.message;
+      });
+    }
   }
 
   Future<void> _handleWhatsAppLogin() async {

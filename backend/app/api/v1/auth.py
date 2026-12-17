@@ -201,6 +201,14 @@ async def login_with_password(
     )
 
 
+@router.get("/config")
+async def get_public_auth_config():
+    """Public auth configuration (OAuth client IDs, no secrets)."""
+    return {
+        "google_client_id": settings.GOOGLE_CLIENT_ID or "",
+    }
+
+
 @router.post(
     "/google",
     response_model=AuthResponse,

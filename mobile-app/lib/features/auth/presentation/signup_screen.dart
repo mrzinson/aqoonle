@@ -120,17 +120,45 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
       _errorText = null;
       _isGoogleLoading = true;
     });
-    await Future.delayed(const Duration(milliseconds: 300));
-    if (!mounted) return;
-    ref.read(studentProvider.notifier).completeAuth(
-          name: _nameController.text.trim().isNotEmpty
-              ? _nameController.text.trim()
-              : 'Student',
-          email: 'student@gmail.com',
-          acceptedTerms: false,
-        );
-    setState(() => _isGoogleLoading = false);
-    context.push(AppRoutes.onboardingCurriculum);
+    if (!AuthApiService.isConfigured) {
+      await Future.delayed(const Duration(milliseconds: 300));
+      if (!mounted) return;
+      ref.read(studentProvider.notifier).completeAuth(
+            name: _nameController.text.trim().isNotEmpty
+                ? _nameController.text.trim()
+                : 'Student',
+            email: 'student@gmail.com',
+            acceptedTerms: false,
+          );
+      setState(() => _isGoogleLoading = false);
+      context.push(AppRoutes.onboardingCurriculum);
+      return;
+    }
+
+    try {
+      final auth = await AuthApiService.instance.signInWithGoogle();
+      if (!mounted) return;
+      if (auth == null) {
+        setState(() => _isGoogleLoading = false);
+        return;
+      }
+      ref.read(studentProvider.notifier).completeAuth(
+            name: auth.name,
+            phone: auth.phone,
+            email: auth.email,
+            acceptedTerms: auth.acceptedTerms,
+          );
+      setState(() => _isGoogleLoading = false);
+      context.go(
+        auth.acceptedTerms ? AppRoutes.chat : AppRoutes.onboardingCurriculum,
+      );
+    } on ApiFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isGoogleLoading = false;
+        _errorText = e.message;
+      });
+    }
   }
 
   Future<void> _handleWhatsAppSignup() async {
