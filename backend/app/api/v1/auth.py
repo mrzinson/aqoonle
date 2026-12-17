@@ -313,11 +313,17 @@ async def _post_whatsapp_graph(payload: dict) -> None:
     url = f"https://graph.facebook.com/v21.0/{settings.WHATSAPP_PHONE_NUMBER_ID}/messages"
     try:
         async with httpx.AsyncClient(timeout=6.0) as client:
-            await client.post(
+            resp = await client.post(
                 url,
                 headers={"Authorization": f"Bearer {settings.WHATSAPP_API_TOKEN}"},
                 json=payload,
             )
+            if resp.status_code >= 400:
+                logger.warning(
+                    "WhatsApp Graph API error (%s): %s",
+                    resp.status_code,
+                    resp.text[:300],
+                )
     except httpx.HTTPError:
         logger.warning("Failed to send WhatsApp Cloud API message.")
 
@@ -502,6 +508,29 @@ async def receive_whatsapp_message(
     verification = result.scalar_one_or_none()
 
     if not verification:
+        existing_res = await db.execute(
+            select(WhatsAppVerification).where(WhatsAppVerification.code == code)
+        )
+        existing = existing_res.scalar_one_or_none()
+        if existing and existing.status == "verified":
+            logger.info("WhatsApp verification code already used.")
+            await _send_whatsapp_reaction(sender_phone, message_id, "❌")
+            await _post_whatsapp_graph(
+                {
+                    "messaging_product": "whatsapp",
+                    "to": sender_phone.lstrip("+"),
+                    "type": "text",
+                    "text": {
+                        "body": (
+                            "Koodhkan xaqiijinta horey ayaa loo isticmaalay.\n"
+                            "Fadlan ku noqo app-ka Aqoonle oo taabo *Continue with WhatsApp* "
+                            "si aad koodh cusub u hesho."
+                        )
+                    },
+                }
+            )
+            return {"status": "failed", "reason": "code_already_used"}
+
         logger.warning("WhatsApp verification code not found or expired.")
         await _send_whatsapp_reaction(sender_phone, message_id, "❌")
         await _send_whatsapp_invalid_or_help(sender_phone, is_code_attempt=True)

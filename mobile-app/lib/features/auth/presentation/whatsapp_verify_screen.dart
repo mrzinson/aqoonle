@@ -225,6 +225,31 @@ class _WhatsAppVerifyScreenState extends ConsumerState<WhatsAppVerifyScreen>
                             ? _openWhatsApp
                             : _initiateVerification),
                   ),
+                  const SizedBox(height: AppSpacing.s24),
+                  IosCard(
+                    padding: const EdgeInsets.all(AppSpacing.s16),
+                    child: const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _StepLine(
+                          number: '1',
+                          text: 'Choose WhatsApp when prompted by your phone.',
+                        ),
+                        SizedBox(height: AppSpacing.s12),
+                        _StepLine(
+                          number: '2',
+                          text:
+                              'Tap Send on the pre-filled code (do not edit it).',
+                        ),
+                        SizedBox(height: AppSpacing.s12),
+                        _StepLine(
+                          number: '3',
+                          text:
+                              'Return to Aqoonle or tap "Ku noqo Aqoonle" in WhatsApp.',
+                        ),
+                      ],
+                    ),
+                  ),
                   const Spacer(),
                   if (!AuthApiService.isConfigured)
                     IosSecondaryButton(
@@ -251,6 +276,50 @@ class _WhatsAppVerifyScreenState extends ConsumerState<WhatsAppVerifyScreen>
           ),
         ],
       ),
+    );
+  }
+}
+
+class _StepLine extends StatelessWidget {
+  final String number;
+  final String text;
+
+  const _StepLine({
+    required this.number,
+    required this.text,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppColors.primary(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 22,
+          height: 22,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.14),
+            shape: BoxShape.circle,
+          ),
+          child: Text(
+            number,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: accent,
+            ),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.s12),
+        Expanded(
+          child: Text(
+            text,
+            style: AppTypography.subhead(context),
+          ),
+        ),
+      ],
     );
   }
 }
