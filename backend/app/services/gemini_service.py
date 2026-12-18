@@ -93,10 +93,16 @@ async def stream_gemini_chat(
     for img_b64 in images_base64[:5]:
         cleaned = img_b64.split(",", 1)[-1].strip()
         if cleaned:
+            if cleaned.startswith("iVBOR"):
+                mime = "image/png"
+            elif cleaned.startswith("UklGR"):
+                mime = "image/webp"
+            else:
+                mime = "image/jpeg"
             user_parts.append(
                 {
                     "inline_data": {
-                        "mime_type": "image/jpeg",
+                        "mime_type": mime,
                         "data": cleaned,
                     }
                 }

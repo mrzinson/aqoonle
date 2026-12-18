@@ -89,6 +89,76 @@ def _sign_r2_headers(
     }
 
 
+def generate_presigned_r2_url(raw_url_or_key: str, *, expires_in: int = 3600) -> str | None:
+    """
+    Generates a direct Cloudflare R2 URL (public base URL or SigV4 presigned GET URL)
+    so clients stream large PDFs directly from Cloudflare's edge with HTTP Range support.
+    """
+    if raw_url_or_key.startswith("http://") or raw_url_or_key.startswith("https://"):
+        return raw_url_or_key
+
+    key = extract_r2_object_key(raw_url_or_key)
+    if not key:
+        return None
+
+    settings = get_settings()
+    encoded_key = "/".join(urllib.parse.quote(part, safe="") for part in key.split("/"))
+
+    if settings.R2_PUBLIC_BASE_URL:
+        base = settings.R2_PUBLIC_BASE_URL.rstrip("/")
+        return f"{base}/{encoded_key}"
+
+    if not (
+        settings.R2_ACCOUNT_ID
+        and settings.R2_ACCESS_KEY_ID
+        and settings.R2_SECRET_ACCESS_KEY
+        and settings.R2_BUCKET
+    ):
+        return None
+
+    host = f"{settings.R2_ACCOUNT_ID.strip()}.r2.cloudflarestorage.com"
+    canonical_uri = f"/{settings.R2_BUCKET.strip()}/{encoded_key}"
+    now = datetime.now(UTC)
+    amz_date = now.strftime("%Y%m%dT%H%M%SZ")
+    date_stamp = now.strftime("%Y%m%d")
+    credential_scope = f"{date_stamp}/auto/s3/aws4_request"
+    credential = f"{settings.R2_ACCESS_KEY_ID.strip()}/{credential_scope}"
+
+    query_params = [
+        ("X-Amz-Algorithm", "AWS4-HMAC-SHA256"),
+        ("X-Amz-Credential", credential),
+        ("X-Amz-Date", amz_date),
+        ("X-Amz-Expires", str(expires_in)),
+        ("X-Amz-SignedHeaders", "host"),
+    ]
+    canonical_querystring = "&".join(
+        f"{urllib.parse.quote(k, safe='')}={urllib.parse.quote(v, safe='')}"
+        for k, v in sorted(query_params)
+    )
+    canonical_headers = f"host:{host}\n"
+    canonical_request = (
+        f"GET\n"
+        f"{canonical_uri}\n"
+        f"{canonical_querystring}\n"
+        f"{canonical_headers}\n"
+        f"host\n"
+        f"UNSIGNED-PAYLOAD"
+    )
+    string_to_sign = (
+        f"AWS4-HMAC-SHA256\n"
+        f"{amz_date}\n"
+        f"{credential_scope}\n"
+        f"{hashlib.sha256(canonical_request.encode()).hexdigest()}"
+    )
+    k_date = _hmac_sha256(f"AWS4{settings.R2_SECRET_ACCESS_KEY.strip()}".encode(), date_stamp)
+    k_region = _hmac_sha256(k_date, "auto")
+    k_service = _hmac_sha256(k_region, "s3")
+    k_signing = _hmac_sha256(k_service, "aws4_request")
+    signature = hmac.new(k_signing, string_to_sign.encode(), hashlib.sha256).hexdigest()
+
+    return f"https://{host}{canonical_uri}?{canonical_querystring}&X-Amz-Signature={signature}"
+
+
 async def fetch_r2_object(raw_url_or_key: str) -> tuple[bytes, str] | None:
     """
     Fetches an object (PDF or cover image) from Cloudflare R2 using SigV4 or R2_PUBLIC_BASE_URL.

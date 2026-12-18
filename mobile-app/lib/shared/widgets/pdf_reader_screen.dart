@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart';
@@ -15,8 +16,10 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../../features/billing/presentation/billing_provider.dart';
 import '../../features/catalog/data/catalog_api_service.dart';
+import '../../features/catalog/data/download_manager.dart';
 import '../../features/chat/data/chat_api_service.dart';
 import '../../features/chat/domain/chat_message.dart';
+import 'aqoonle_logo.dart';
 import 'ios_buttons.dart';
 import 'ios_glass_pill.dart';
 import 'pdf_ask_ai_sheet.dart';
@@ -39,28 +42,43 @@ class PdfReaderScreen extends ConsumerStatefulWidget {
   ConsumerState<PdfReaderScreen> createState() => _PdfReaderScreenState();
 }
 
-class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
+class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
+    with SingleTickerProviderStateMixin {
   final PdfViewerController _controller = PdfViewerController();
   final GlobalKey _pdfRepaintKey = GlobalKey();
+  late final AnimationController _perimeterCtrl;
 
   String? _localPath;
   bool _checkingCache = true;
-  bool _isDownloading = false;
   int _currentPage = 1;
   int _totalPages = 0;
+  List<PdfOutlineNode> _outline = const [];
 
-  // Ask AI state
+  // Ask Aqoonle state
   bool _askAiMode = false;
+  bool _visualCropActive = false;
   Rect? _cropRect;
   Uint8List? _croppedThumbnail;
   List<AskAiTurn> _turns = const [];
   bool _isGeneratingAi = false;
   String? _aiErrorText;
 
+  static final RegExp _goToPageRegex = RegExp(r'\[\[GO_TO_PAGE:(\d+)\]\]');
+
   @override
   void initState() {
     super.initState();
+    _perimeterCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2200),
+    );
     _checkLocalCache();
+  }
+
+  @override
+  void dispose() {
+    _perimeterCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _checkLocalCache() async {
@@ -73,23 +91,24 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     });
   }
 
-  Future<void> _saveOffline() async {
-    if (_isDownloading || _localPath != null) return;
+  Future<void> _toggleOfflineDownload() async {
     HapticFeedback.lightImpact();
-    setState(() => _isDownloading = true);
-    try {
-      final path = await CatalogApiService.instance.downloadPdfToCache(
-        url: widget.pdfUrl,
-        cacheKey: widget.cacheKey,
-      );
-      if (!mounted) return;
-      setState(() {
-        _localPath = path;
-        _isDownloading = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _isDownloading = false);
+    final saved = await ref
+        .read(downloadManagerProvider.notifier)
+        .toggleDownload(cacheKey: widget.cacheKey, url: widget.pdfUrl);
+    if (!mounted) return;
+    final notifier = ref.read(studentProvider.notifier);
+    final hasId =
+        ref.read(studentProvider).downloadedBookIds.contains(widget.cacheKey);
+    if (saved && !hasId) {
+      notifier.toggleBookDownload(widget.cacheKey);
+    } else if (!saved && hasId) {
+      notifier.toggleBookDownload(widget.cacheKey);
+    }
+    if (saved) {
+      await _checkLocalCache();
+    } else if (mounted) {
+      setState(() => _localPath = null);
     }
   }
 
@@ -100,9 +119,9 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
       showCupertinoDialog<void>(
         context: context,
         builder: (ctx) => CupertinoAlertDialog(
-          title: const Text('Ask AI (Plus & Pro)'),
+          title: const Text('Ask Aqoonle (Plus & Pro)'),
           content: const Text(
-            'Qalabka Ask AI ee buugaagta iyo imtixaanaadka waxaa loogu talagalay qorshayaasha Plus (\$2) iyo Pro (\$5).',
+            'Qalabka Ask Aqoonle ee buugaagta iyo imtixaanaadka waxaa loogu talagalay qorshayaasha Plus (\$2) iyo Pro (\$5).',
           ),
           actions: [
             CupertinoDialogAction(
@@ -125,6 +144,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
 
     setState(() {
       _askAiMode = true;
+      _visualCropActive = false;
       _cropRect = null;
       _croppedThumbnail = null;
       _aiErrorText = null;
@@ -133,8 +153,10 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
 
   void _closeAskAi() {
     HapticFeedback.lightImpact();
+    _perimeterCtrl.stop();
     setState(() {
       _askAiMode = false;
+      _visualCropActive = false;
       _cropRect = null;
       _croppedThumbnail = null;
       _turns = const [];
@@ -143,12 +165,36 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     });
   }
 
+  void _toggleVisualCrop() {
+    setState(() {
+      _visualCropActive = !_visualCropActive;
+      if (!_visualCropActive) {
+        _cropRect = null;
+        _croppedThumbnail = null;
+      }
+    });
+    if (_visualCropActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        final box =
+            _pdfRepaintKey.currentContext?.findRenderObject() as RenderBox?;
+        if (box == null || !mounted) return;
+        final s = box.size;
+        final initial = Rect.fromCenter(
+          center: Offset(s.width / 2, s.height * 0.42),
+          width: (s.width * 0.78).clamp(160.0, 340.0),
+          height: (s.height * 0.26).clamp(110.0, 220.0),
+        );
+        await _onCropCommitted(initial);
+      });
+    }
+  }
+
   Future<Uint8List?> _capturePdfRegion(Rect? cropLogicalRect) async {
     final boundary = _pdfRepaintKey.currentContext?.findRenderObject()
         as RenderRepaintBoundary?;
     if (boundary == null) return null;
 
-    const pixelRatio = 2.0;
+    const pixelRatio = 1.5;
     final fullImage = await boundary.toImage(pixelRatio: pixelRatio);
 
     if (cropLogicalRect == null ||
@@ -189,9 +235,9 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     return byteData?.buffer.asUint8List();
   }
 
-  Future<void> _onCropChanged(Rect? rect) async {
+  Future<void> _onCropCommitted(Rect? rect) async {
     setState(() => _cropRect = rect);
-    if (rect != null && rect.width >= 24 && rect.height >= 24) {
+    if (rect != null && rect.width >= 32 && rect.height >= 32) {
       final bytes = await _capturePdfRegion(rect);
       if (mounted && _cropRect == rect) {
         setState(() => _croppedThumbnail = bytes);
@@ -201,12 +247,88 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     }
   }
 
+  void _openChaptersSheet() {
+    HapticFeedback.selectionClick();
+    final pageCtrl = TextEditingController(text: '$_currentPage');
+    showCupertinoModalPopup<void>(
+      context: context,
+      builder: (ctx) => CupertinoActionSheet(
+        title: const Text('Cutubyada & Bogga (Go to Page)'),
+        message: Column(
+          children: [
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: CupertinoTextField(
+                    controller: pageCtrl,
+                    keyboardType: TextInputType.number,
+                    placeholder:
+                        'Page 1 - ${_totalPages > 0 ? _totalPages : 1}',
+                  ),
+                ),
+                const SizedBox(width: 8),
+                CupertinoButton.filled(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  minimumSize: const Size(0, 36),
+                  onPressed: () {
+                    final target = int.tryParse(pageCtrl.text.trim());
+                    Navigator.of(ctx).pop();
+                    if (target != null && target >= 1) {
+                      _controller.goToPage(pageNumber: target);
+                    }
+                  },
+                  child: const Text('Tag'),
+                ),
+              ],
+            ),
+          ],
+        ),
+        actions: [
+          for (final node in _outline.take(12))
+            if (node.dest != null)
+              CupertinoActionSheetAction(
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  _controller.goToPage(pageNumber: node.dest!.pageNumber);
+                },
+                child: Text(
+                  '${node.title} (p.${node.dest!.pageNumber})',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          isDestructiveAction: true,
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('Close'),
+        ),
+      ),
+    );
+  }
+
+  String _outlineSummary() {
+    if (_outline.isEmpty) return '';
+    final items = _outline
+        .where((n) => n.dest != null)
+        .take(20)
+        .map((n) => '${n.title}:p.${n.dest!.pageNumber}')
+        .join(', ');
+    return items.isNotEmpty ? '\n[Chapters/Outline: $items]' : '';
+  }
+
   Future<void> _sendAskAiPrompt(String prompt) async {
     if (_isGeneratingAi) return;
     final student = ref.read(studentProvider);
 
-    Uint8List? imageBytes = _croppedThumbnail;
-    imageBytes ??= await _capturePdfRegion(_cropRect);
+    // Even if visual crop isn't open, capture the current full page so Ask Aqoonle "sees" it!
+    Uint8List? imageBytes =
+        _visualCropActive ? _croppedThumbnail : await _capturePdfRegion(null);
+    if (_visualCropActive && imageBytes == null) {
+      imageBytes = await _capturePdfRegion(_cropRect);
+    }
     if (!mounted) return;
 
     final priorHistory = _turns
@@ -221,6 +343,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
         )
         .toList();
 
+    _perimeterCtrl.repeat();
     setState(() {
       _aiErrorText = null;
       _isGeneratingAi = true;
@@ -232,7 +355,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     });
 
     final contextHeader =
-        '[Book/Exam: ${widget.title} · ${widget.subtitle} · Page $_currentPage]';
+        '[Book/Exam: ${widget.title} · ${widget.subtitle} | Page $_currentPage of $_totalPages]${_outlineSummary()}';
     final fullMessage = '$contextHeader\n$prompt';
 
     try {
@@ -250,33 +373,47 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
         if (!mounted) return;
         if (ev.type == 'delta' && (ev.text?.isNotEmpty ?? false)) {
           accumulated += ev.text!;
+          final display =
+              accumulated.replaceAll(_goToPageRegex, '').trimRight();
           setState(() {
             final updated = List<AskAiTurn>.from(_turns);
             updated[updated.length - 1] = updated.last.copyWith(
-              text: accumulated,
+              text: display,
               isStreaming: true,
             );
             _turns = updated;
           });
         } else if (ev.type == 'error') {
-          throw ApiFailure(ev.text ?? 'Ask AI error. Please try again.');
+          throw ApiFailure(ev.text ?? 'Ask Aqoonle error. Please try again.');
         } else if (ev.type == 'done') {
           ref.read(billingProvider.notifier).refresh();
         }
       }
+
       if (!mounted) return;
+      final navMatch = _goToPageRegex.firstMatch(accumulated);
+      final targetPage =
+          navMatch != null ? int.tryParse(navMatch.group(1) ?? '') : null;
+
+      _perimeterCtrl.stop();
       setState(() {
         final updated = List<AskAiTurn>.from(_turns);
         if (updated.isNotEmpty && !updated.last.isUser) {
           updated[updated.length - 1] = updated.last.copyWith(
+            text: accumulated.replaceAll(_goToPageRegex, '').trim(),
             isStreaming: false,
           );
         }
         _turns = updated;
         _isGeneratingAi = false;
       });
+
+      if (targetPage != null && targetPage >= 1 && targetPage <= _totalPages) {
+        _controller.goToPage(pageNumber: targetPage);
+      }
     } on ApiFailure catch (e) {
       if (!mounted) return;
+      _perimeterCtrl.stop();
       setState(() {
         _isGeneratingAi = false;
         _aiErrorText = e.message;
@@ -288,6 +425,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
       });
     } catch (_) {
       if (!mounted) return;
+      _perimeterCtrl.stop();
       setState(() {
         _isGeneratingAi = false;
         _aiErrorText = 'Could not reach Aqoonle AI. Check your internet.';
@@ -303,6 +441,11 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
   @override
   Widget build(BuildContext context) {
     final accent = AppColors.primary(context);
+    final dlState = ref.watch(downloadManagerProvider)[widget.cacheKey];
+    final isDownloading = dlState?.isDownloading ?? false;
+    final isDownloaded =
+        (_localPath != null) || (dlState?.isDownloaded ?? false);
+
     final viewerParams = PdfViewerParams(
       backgroundColor: AppColors.background(context),
       onPageChanged: (pageNumber) {
@@ -312,11 +455,17 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
           _totalPages = _controller.pageCount;
         });
       },
-      onViewerReady: (document, controller) {
+      onViewerReady: (document, controller) async {
         if (!mounted) return;
         setState(() {
           _totalPages = document.pages.length;
         });
+        try {
+          final outline = await document.loadOutline();
+          if (mounted && outline.isNotEmpty) {
+            setState(() => _outline = outline);
+          }
+        } catch (_) {}
       },
       loadingBannerBuilder: (context, bytesDownloaded, totalBytes) {
         return Center(
@@ -386,7 +535,6 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                   : Stack(
                       fit: StackFit.expand,
                       children: [
-                        // Lock page scroll/zoom while Ask AI is open
                         IgnorePointer(
                           ignoring: _askAiMode,
                           child: RepaintBoundary(
@@ -404,10 +552,25 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                                   ),
                           ),
                         ),
-                        if (_askAiMode)
+                        if (_askAiMode && _visualCropActive)
                           VisualCropOverlay(
                             cropRect: _cropRect,
-                            onCropChanged: _onCropChanged,
+                            onCropChanged: (r) => setState(() => _cropRect = r),
+                            onCropCommitted: _onCropCommitted,
+                          ),
+                        if (_isGeneratingAi)
+                          IgnorePointer(
+                            child: AnimatedBuilder(
+                              animation: _perimeterCtrl,
+                              builder: (context, _) {
+                                return CustomPaint(
+                                  painter: _PerimeterReadingPainter(
+                                    progress: _perimeterCtrl.value,
+                                    accent: accent,
+                                  ),
+                                );
+                              },
+                            ),
                           ),
                       ],
                     ),
@@ -430,39 +593,63 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                 },
               ),
               title: widget.title,
-              trailing: IosGlassCircleButton(
-                icon: _localPath != null
-                    ? CupertinoIcons.checkmark_alt_circle_fill
-                    : (_isDownloading
-                        ? CupertinoIcons.hourglass
-                        : CupertinoIcons.arrow_down_circle),
-                iconColor: accent,
-                semanticLabel: 'Save offline',
-                onPressed: _saveOffline,
-              ),
+              trailing: isDownloading
+                  ? Container(
+                      width: 40,
+                      height: 40,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: AppColors.cardBackground(context)
+                            .withValues(alpha: 0.85),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: accent.withValues(alpha: 0.5),
+                          width: 1,
+                        ),
+                      ),
+                      child: Text(
+                        '${((dlState?.progress ?? 0) * 100).round()}%',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: accent,
+                        ),
+                      ),
+                    )
+                  : IosGlassCircleButton(
+                      icon: isDownloaded
+                          ? CupertinoIcons.checkmark_alt_circle_fill
+                          : CupertinoIcons.arrow_down_circle,
+                      iconColor: accent,
+                      semanticLabel: 'Save offline',
+                      onPressed: _toggleOfflineDownload,
+                    ),
             ),
           ),
           if (_totalPages > 0 && !_askAiMode)
             Positioned(
               left: AppSpacing.s16,
               bottom: AppSpacing.s20,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.s16,
-                  vertical: AppSpacing.s8,
-                ),
-                decoration: BoxDecoration(
-                  color:
-                      AppColors.cardBackground(context).withValues(alpha: 0.92),
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
-                  border: Border.all(
-                    color: AppColors.separator(context),
-                    width: 0.6,
+              child: GestureDetector(
+                onTap: _openChaptersSheet,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.s16,
+                    vertical: AppSpacing.s8,
                   ),
-                ),
-                child: Text(
-                  'Page $_currentPage / $_totalPages',
-                  style: AppTypography.footnote(context),
+                  decoration: BoxDecoration(
+                    color: AppColors.cardBackground(context)
+                        .withValues(alpha: 0.92),
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+                    border: Border.all(
+                      color: AppColors.separator(context),
+                      width: 0.6,
+                    ),
+                  ),
+                  child: Text(
+                    'Page $_currentPage / $_totalPages',
+                    style: AppTypography.footnote(context),
+                  ),
                 ),
               ),
             ),
@@ -473,7 +660,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
               child: CupertinoButton(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.s16,
-                  vertical: 11,
+                  vertical: 10,
                 ),
                 color: accent,
                 borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
@@ -481,14 +668,10 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                 child: const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      CupertinoIcons.sparkles,
-                      size: 18,
-                      color: CupertinoColors.white,
-                    ),
+                    AqoonleLogo(size: 22, radius: 7),
                     SizedBox(width: 8),
                     Text(
-                      'Ask AI',
+                      'Ask Aqoonle',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
@@ -506,10 +689,14 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
               bottom: 0,
               child: PdfAskAiSheet(
                 previewThumbnail: _croppedThumbnail,
-                hasCrop: _cropRect != null,
+                isVisualCropActive: _visualCropActive,
+                currentPage: _currentPage,
+                totalPages: _totalPages,
                 turns: _turns,
                 isGenerating: _isGeneratingAi,
                 errorText: _aiErrorText,
+                onToggleVisualCrop: _toggleVisualCrop,
+                onOpenChapters: _openChaptersSheet,
                 onSend: _sendAskAiPrompt,
                 onClose: _closeAskAi,
               ),
@@ -517,5 +704,45 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
         ],
       ),
     );
+  }
+}
+
+/// Refined sweeping accent border around the PDF page while Ask Aqoonle
+/// is actively reading and analyzing the page.
+class _PerimeterReadingPainter extends CustomPainter {
+  final double progress;
+  final Color accent;
+
+  _PerimeterReadingPainter({required this.progress, required this.accent});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final rrect = RRect.fromRectAndRadius(
+      rect.deflate(2.5),
+      const Radius.circular(14),
+    );
+    final sweep = SweepGradient(
+      colors: [
+        accent.withValues(alpha: 0.0),
+        accent.withValues(alpha: 0.45),
+        accent.withValues(alpha: 0.95),
+        accent.withValues(alpha: 0.0),
+      ],
+      stops: const [0.0, 0.25, 0.45, 0.70],
+      transform: GradientRotation(progress * math.pi * 2),
+    );
+
+    final paint = Paint()
+      ..shader = sweep.createShader(rect)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.0;
+
+    canvas.drawRRect(rrect, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _PerimeterReadingPainter oldDelegate) {
+    return oldDelegate.progress != progress || oldDelegate.accent != accent;
   }
 }

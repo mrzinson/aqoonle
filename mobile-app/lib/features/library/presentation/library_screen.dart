@@ -14,6 +14,7 @@ import '../../../../shared/widgets/ios_glass_pill.dart';
 import '../../../../shared/widgets/ios_grouped_card.dart';
 import '../../../../shared/widgets/pdf_reader_screen.dart';
 import '../../catalog/data/catalog_api_service.dart';
+import '../../catalog/data/download_manager.dart';
 
 class _BookItem {
   final String id;
@@ -394,6 +395,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   @override
   Widget build(BuildContext context) {
     final student = ref.watch(studentProvider);
+    final downloads = ref.watch(downloadManagerProvider);
     final accent = AppColors.primary(context);
     if (AuthApiService.isConfigured &&
         _loadedCurriculum != null &&
@@ -579,30 +581,40 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       delegate: SliverChildBuilderDelegate(
                         (context, index) {
                           final book = filteredBooks[index];
-                          final isDownloaded =
+                          final dlState = downloads[book.id];
+                          final isDownloaded = dlState?.isDownloaded ??
                               student.downloadedBookIds.contains(book.id);
                           return _AnimatedBookCard(
                             book: book,
                             isDownloaded: isDownloaded,
+                            isDownloading: dlState?.isDownloading ?? false,
+                            downloadProgress: dlState?.progress ?? 0.0,
                             onTap: () => _openBook(book),
-                            onToggleDownload: () {
+                            onToggleDownload: () async {
                               HapticFeedback.lightImpact();
-                              final wasDownloaded = isDownloaded;
-                              ref
-                                  .read(studentProvider.notifier)
-                                  .toggleBookDownload(book.id);
-                              if (book.pdfUrl != null) {
-                                if (wasDownloaded) {
-                                  CatalogApiService.instance
-                                      .removeCachedPdf(book.id);
-                                } else {
-                                  CatalogApiService.instance
-                                      .downloadPdfToCache(
-                                        url: book.pdfUrl!,
-                                        cacheKey: book.id,
-                                      )
-                                      .catchError((_) => null);
-                                }
+                              if (book.pdfUrl == null) {
+                                ref
+                                    .read(studentProvider.notifier)
+                                    .toggleBookDownload(book.id);
+                                return;
+                              }
+                              final saved = await ref
+                                  .read(downloadManagerProvider.notifier)
+                                  .toggleDownload(
+                                    cacheKey: book.id,
+                                    url: book.pdfUrl!,
+                                  );
+                              if (!mounted) return;
+                              final notifier =
+                                  ref.read(studentProvider.notifier);
+                              final hasId = ref
+                                  .read(studentProvider)
+                                  .downloadedBookIds
+                                  .contains(book.id);
+                              if (saved && !hasId) {
+                                notifier.toggleBookDownload(book.id);
+                              } else if (!saved && hasId) {
+                                notifier.toggleBookDownload(book.id);
                               }
                             },
                           );
@@ -710,12 +722,16 @@ class _FilterPillState extends State<_FilterPill> {
 class _AnimatedBookCard extends StatefulWidget {
   final _BookItem book;
   final bool isDownloaded;
+  final bool isDownloading;
+  final double downloadProgress;
   final VoidCallback onTap;
   final VoidCallback onToggleDownload;
 
   const _AnimatedBookCard({
     required this.book,
     required this.isDownloaded,
+    this.isDownloading = false,
+    this.downloadProgress = 0.0,
     required this.onTap,
     required this.onToggleDownload,
   });
@@ -874,26 +890,45 @@ class _AnimatedBookCardState extends State<_AnimatedBookCard> {
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Icon(
-                                        widget.isDownloaded
-                                            ? CupertinoIcons.checkmark_alt
-                                            : CupertinoIcons.arrow_down_to_line,
-                                        size: 11,
-                                        color: widget.isDownloaded
-                                            ? accent
-                                            : CupertinoColors.white,
-                                      ),
-                                      const SizedBox(width: 3),
-                                      Text(
-                                        widget.isDownloaded ? 'Saved' : 'Save',
-                                        style: TextStyle(
-                                          fontSize: 10.5,
-                                          fontWeight: FontWeight.w600,
+                                      if (widget.isDownloading) ...[
+                                        const CupertinoActivityIndicator(
+                                          radius: 5.5,
+                                          color: CupertinoColors.white,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          '${(widget.downloadProgress * 100).round()}%',
+                                          style: const TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: CupertinoColors.white,
+                                          ),
+                                        ),
+                                      ] else ...[
+                                        Icon(
+                                          widget.isDownloaded
+                                              ? CupertinoIcons.checkmark_alt
+                                              : CupertinoIcons
+                                                  .arrow_down_to_line,
+                                          size: 11,
                                           color: widget.isDownloaded
                                               ? accent
                                               : CupertinoColors.white,
                                         ),
-                                      ),
+                                        const SizedBox(width: 3),
+                                        Text(
+                                          widget.isDownloaded
+                                              ? 'Saved'
+                                              : 'Save',
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: widget.isDownloaded
+                                                ? accent
+                                                : CupertinoColors.white,
+                                          ),
+                                        ),
+                                      ],
                                     ],
                                   ),
                                 ),

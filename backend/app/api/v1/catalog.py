@@ -1,6 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import asc, desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models.book import Book
 from app.db.models.exam import Exam
 from app.db.session import get_db
-from app.services.storage_service import fetch_r2_object
+from app.services.storage_service import fetch_r2_object, generate_presigned_r2_url
 
 router = APIRouter(tags=["Library & Past Exams"])
 
@@ -119,6 +120,11 @@ async def get_book_pdf(book_id: int, db: Annotated[AsyncSession, Depends(get_db)
     book = res.scalar_one_or_none()
     if not book:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Book not found.")
+    if not book.pdf_url:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="PDF not found.")
+    direct = generate_presigned_r2_url(book.pdf_url, expires_in=3600)
+    if direct:
+        return RedirectResponse(url=direct, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
     return await _serve_media(book.pdf_url, default_ct="application/pdf", not_found_msg="PDF not found.")
 
 
@@ -176,4 +182,9 @@ async def get_exam_pdf(exam_id: int, db: Annotated[AsyncSession, Depends(get_db)
     exam = res.scalar_one_or_none()
     if not exam:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Exam not found.")
+    if not exam.pdf_url:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="PDF not found.")
+    direct = generate_presigned_r2_url(exam.pdf_url, expires_in=3600)
+    if direct:
+        return RedirectResponse(url=direct, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
     return await _serve_media(exam.pdf_url, default_ct="application/pdf", not_found_msg="PDF not found.")

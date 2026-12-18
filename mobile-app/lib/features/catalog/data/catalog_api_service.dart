@@ -170,6 +170,7 @@ class CatalogApiService {
   Future<String?> downloadPdfToCache({
     required String url,
     required String cacheKey,
+    void Function(double progress)? onProgress,
   }) async {
     if (kIsWeb) return null;
     final dir = await getApplicationDocumentsDirectory();
@@ -178,8 +179,52 @@ class CatalogApiService {
       await folder.create(recursive: true);
     }
     final targetPath = '${folder.path}/$cacheKey.pdf';
-    await _dio.download(url, targetPath);
+    final tmpPath = '$targetPath.tmp';
+    final tmpFile = File(tmpPath);
+    if (await tmpFile.exists()) {
+      await tmpFile.delete();
+    }
+    await _dio.download(
+      url,
+      tmpPath,
+      options: Options(receiveTimeout: const Duration(minutes: 5)),
+      onReceiveProgress: (received, total) {
+        if (onProgress != null && total > 0) {
+          onProgress((received / total).clamp(0.0, 1.0));
+        }
+      },
+    );
+    final downloaded = File(tmpPath);
+    if (!await downloaded.exists() || await downloaded.length() < 100) {
+      throw Exception('Downloaded file is empty.');
+    }
+    final targetFile = File(targetPath);
+    if (await targetFile.exists()) {
+      await targetFile.delete();
+    }
+    await downloaded.rename(targetPath);
     return targetPath;
+  }
+
+  Future<Set<String>> listCachedKeys() async {
+    if (kIsWeb) return const {};
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final folder = Directory('${dir.path}/aqoonle_pdfs');
+      if (!await folder.exists()) return const {};
+      final keys = <String>{};
+      await for (final entity in folder.list()) {
+        if (entity is File && entity.path.endsWith('.pdf')) {
+          final name = entity.uri.pathSegments.last;
+          if (name.endsWith('.pdf') && await entity.length() > 100) {
+            keys.add(name.substring(0, name.length - 4));
+          }
+        }
+      }
+      return keys;
+    } catch (_) {
+      return const {};
+    }
   }
 
   Future<void> removeCachedPdf(String cacheKey) async {
