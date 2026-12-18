@@ -380,7 +380,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                                                       ),
                                                       const SizedBox(height: 3),
                                                       Text(
-                                                        "${student.curriculum == 'somaliland' ? 'Somaliland' : 'Somalia'} · Fasal ${student.grade}",
+                                                        "${student.curriculum == 'somaliland' ? 'Somaliland' : 'Somalia'} · ${student.gradeLabel}",
                                                         style: TextStyle(
                                                           fontSize: 12,
                                                           fontWeight:

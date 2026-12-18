@@ -724,8 +724,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 ),
                 middle: _TelegramBrandPill(
                   title: strings.aiTitle,
-                  subtitle:
-                      '${student.activeSubject} · ${strings.gradeWord} ${student.grade}',
+                  subtitle: '${student.activeSubject} · ${student.gradeLabel}',
                   onTap: _openToggleSheet,
                 ),
                 trailing: IosGlassActionPill(

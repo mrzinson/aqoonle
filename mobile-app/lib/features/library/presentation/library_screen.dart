@@ -5,15 +5,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/network/auth_api_service.dart';
 import '../../../../core/storage/session_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../shared/widgets/ios_glass_pill.dart';
 import '../../../../shared/widgets/ios_grouped_card.dart';
+import '../../../../shared/widgets/pdf_reader_screen.dart';
+import '../../catalog/data/catalog_api_service.dart';
 
 class _BookItem {
   final String id;
+  final int? backendId;
   final String title;
   final String subject;
   final int grade; // 1..12
@@ -22,9 +26,12 @@ class _BookItem {
   final Color coverTop;
   final Color coverBottom;
   final String code;
+  final String? coverUrl;
+  final String? pdfUrl;
 
   const _BookItem({
     required this.id,
+    this.backendId,
     required this.title,
     required this.subject,
     required this.grade,
@@ -33,6 +40,8 @@ class _BookItem {
     required this.coverTop,
     required this.coverBottom,
     required this.code,
+    this.coverUrl,
+    this.pdfUrl,
   });
 
   bool get isPrimary => grade <= 8;
@@ -50,6 +59,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   String _searchQuery = '';
   String _selectedClass = 'All';
   String _selectedSubject = 'All';
+  List<_BookItem> _remoteBooks = const [];
+  bool _isLoadingBooks = false;
+  String? _booksError;
+  String? _loadedCurriculum;
 
   static const List<String> _classFilters = [
     'All',
@@ -240,6 +253,86 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    if (AuthApiService.isConfigured) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _loadRemoteBooks());
+    }
+  }
+
+  static (Color, Color) _paletteForSubject(String subject) {
+    switch (subject.toLowerCase()) {
+      case 'biology':
+        return (const Color(0xFF1B4332), const Color(0xFF2D6A4F));
+      case 'chemistry':
+        return (const Color(0xFF1D3557), const Color(0xFF457B9D));
+      case 'physics':
+        return (const Color(0xFF3C096C), const Color(0xFF5A189A));
+      case 'mathematics':
+        return (const Color(0xFF7F4F24), const Color(0xFF936639));
+      case 'history':
+        return (const Color(0xFF6A040F), const Color(0xFF9D0208));
+      case 'geography':
+        return (const Color(0xFF005F73), const Color(0xFF0A9396));
+      case 'somali':
+        return (const Color(0xFF9A031E), const Color(0xFFC9184A));
+      case 'arabic':
+        return (const Color(0xFF3D405B), const Color(0xFF5C677D));
+      case 'islamic studies':
+        return (const Color(0xFF1B4332), const Color(0xFF40916C));
+      case 'technology':
+        return (const Color(0xFF264653), const Color(0xFF2A9D8F));
+      default:
+        return (const Color(0xFF2B2D42), const Color(0xFF4A4E69));
+    }
+  }
+
+  Future<void> _loadRemoteBooks() async {
+    if (!AuthApiService.isConfigured) return;
+    final curriculum = ref.read(studentProvider).curriculum;
+    setState(() {
+      _isLoadingBooks = true;
+      _booksError = null;
+      _loadedCurriculum = curriculum;
+    });
+    try {
+      final list = await CatalogApiService.instance.fetchBooks(
+        curriculum: curriculum,
+      );
+      if (!mounted) return;
+      final items = list.map((b) {
+        final (top, bottom) = _paletteForSubject(b.subject);
+        return _BookItem(
+          id: 'book_${b.id}',
+          backendId: b.id,
+          title: b.title,
+          subject: b.subject,
+          grade: b.grade,
+          classLabel: b.gradeLabel,
+          pages: b.pageCount,
+          coverTop: top,
+          coverBottom: bottom,
+          code:
+              '${b.subject.substring(0, b.subject.length >= 3 ? 3 : b.subject.length).toUpperCase()} · ${b.gradeLabel}',
+          coverUrl:
+              b.hasCover ? CatalogApiService.instance.bookCoverUrl(b.id) : null,
+          pdfUrl: b.hasPdf ? CatalogApiService.instance.bookPdfUrl(b.id) : null,
+        );
+      }).toList();
+      setState(() {
+        _remoteBooks = items;
+        _isLoadingBooks = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoadingBooks = false;
+        _booksError = 'Could not load books. Check your connection.';
+      });
+    }
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
@@ -265,6 +358,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   void _openBook(_BookItem book) {
     HapticFeedback.lightImpact();
+    if (book.pdfUrl != null) {
+      Navigator.of(context).push(
+        CupertinoPageRoute<void>(
+          builder: (_) => PdfReaderScreen(
+            title: book.title,
+            subtitle: '${book.subject} · ${book.classLabel}',
+            pdfUrl: book.pdfUrl!,
+            cacheKey: book.id,
+          ),
+        ),
+      );
+      return;
+    }
     Navigator.of(context).push(
       CupertinoPageRoute<void>(
         builder: (_) => _BookReaderScreen(book: book),
@@ -274,10 +380,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   void _openDownloaded() {
     HapticFeedback.selectionClick();
+    final sourceList = AuthApiService.isConfigured ? _remoteBooks : _catalog;
     Navigator.of(context).push(
       CupertinoPageRoute<void>(
         builder: (_) => _DownloadedBooksScreen(
-          catalog: _catalog,
+          catalog: sourceList,
           onOpenBook: _openBook,
         ),
       ),
@@ -288,8 +395,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Widget build(BuildContext context) {
     final student = ref.watch(studentProvider);
     final accent = AppColors.primary(context);
+    if (AuthApiService.isConfigured &&
+        _loadedCurriculum != null &&
+        _loadedCurriculum != student.curriculum &&
+        !_isLoadingBooks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _loadRemoteBooks());
+    }
 
-    final filteredBooks = _catalog.where((book) {
+    final activeCatalog = AuthApiService.isConfigured ? _remoteBooks : _catalog;
+
+    final filteredBooks = activeCatalog.where((book) {
       if (_selectedClass != 'All') {
         final primaryNum = int.tryParse(_selectedClass);
         if (primaryNum != null) {
@@ -402,8 +517,41 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   child: SizedBox(height: AppSpacing.s16),
                 ),
 
-                // Book Grid or Empty State
-                if (filteredBooks.isEmpty)
+                // Book Grid or Loading / Error / Empty State
+                if (_isLoadingBooks && activeCatalog.isEmpty)
+                  const SliverFillRemaining(
+                    hasScrollBody: false,
+                    child:
+                        Center(child: CupertinoActivityIndicator(radius: 14)),
+                  )
+                else if (_booksError != null && activeCatalog.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpacing.s24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _booksError!,
+                              textAlign: TextAlign.center,
+                              style: AppTypography.subhead(context),
+                            ),
+                            const SizedBox(height: AppSpacing.s12),
+                            CupertinoButton(
+                              onPressed: _loadRemoteBooks,
+                              child: Text(
+                                'Try Again',
+                                style: TextStyle(color: accent),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  )
+                else if (filteredBooks.isEmpty)
                   SliverFillRemaining(
                     hasScrollBody: false,
                     child: Center(
@@ -439,9 +587,23 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             onTap: () => _openBook(book),
                             onToggleDownload: () {
                               HapticFeedback.lightImpact();
+                              final wasDownloaded = isDownloaded;
                               ref
                                   .read(studentProvider.notifier)
                                   .toggleBookDownload(book.id);
+                              if (book.pdfUrl != null) {
+                                if (wasDownloaded) {
+                                  CatalogApiService.instance
+                                      .removeCachedPdf(book.id);
+                                } else {
+                                  CatalogApiService.instance
+                                      .downloadPdfToCache(
+                                        url: book.pdfUrl!,
+                                        cacheKey: book.id,
+                                      )
+                                      .catchError((_) => null);
+                                }
+                              }
                             },
                           );
                         },
@@ -590,7 +752,7 @@ class _AnimatedBookCardState extends State<_AnimatedBookCard> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // Full-card Book Cover Artwork (no overlaid cover text)
+              // Full-card Book Cover Artwork (R2 cover image with gradient fallback)
               Positioned.fill(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
@@ -600,6 +762,13 @@ class _AnimatedBookCardState extends State<_AnimatedBookCard> {
                       colors: [widget.book.coverTop, widget.book.coverBottom],
                     ),
                   ),
+                  child: widget.book.coverUrl != null
+                      ? Image.network(
+                          widget.book.coverUrl!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                        )
+                      : null,
                 ),
               ),
 

@@ -160,7 +160,7 @@ class ProfileScreen extends ConsumerWidget {
                     _ProfileRow(
                       icon: CupertinoIcons.number,
                       title: 'Change Grade',
-                      subtitle: 'Grade ${student.grade}',
+                      subtitle: student.gradeLabel,
                       onTap: () => context.push(AppRoutes.onboardingGrade),
                     ),
                   ],

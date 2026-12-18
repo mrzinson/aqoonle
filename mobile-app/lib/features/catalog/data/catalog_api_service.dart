@@ -1,0 +1,195 @@
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
+
+import '../../../core/network/auth_api_service.dart';
+
+class CatalogBook {
+  final int id;
+  final String title;
+  final String curriculum;
+  final int grade;
+  final String gradeLabel;
+  final String subject;
+  final String language;
+  final bool hasCover;
+  final bool hasPdf;
+  final int pageCount;
+
+  const CatalogBook({
+    required this.id,
+    required this.title,
+    required this.curriculum,
+    required this.grade,
+    required this.gradeLabel,
+    required this.subject,
+    required this.language,
+    required this.hasCover,
+    required this.hasPdf,
+    required this.pageCount,
+  });
+
+  factory CatalogBook.fromJson(Map<String, dynamic> json) {
+    return CatalogBook(
+      id: (json['id'] as num).toInt(),
+      title: (json['title'] as String?) ?? '',
+      curriculum: (json['curriculum'] as String?) ?? 'somaliland',
+      grade: (json['grade'] as num?)?.toInt() ?? 12,
+      gradeLabel: (json['grade_label'] as String?) ?? 'Form 4',
+      subject: (json['subject'] as String?) ?? 'General',
+      language: (json['language'] as String?) ?? 'en',
+      hasCover: json['has_cover'] == true,
+      hasPdf: json['has_pdf'] == true,
+      pageCount: (json['page_count'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class CatalogExam {
+  final int id;
+  final String title;
+  final String curriculum;
+  final int year;
+  final int grade;
+  final String gradeLabel;
+  final String subject;
+  final bool hasCover;
+  final bool hasPdf;
+  final int durationMinutes;
+
+  const CatalogExam({
+    required this.id,
+    required this.title,
+    required this.curriculum,
+    required this.year,
+    required this.grade,
+    required this.gradeLabel,
+    required this.subject,
+    required this.hasCover,
+    required this.hasPdf,
+    required this.durationMinutes,
+  });
+
+  factory CatalogExam.fromJson(Map<String, dynamic> json) {
+    return CatalogExam(
+      id: (json['id'] as num).toInt(),
+      title: (json['title'] as String?) ?? '',
+      curriculum: (json['curriculum'] as String?) ?? 'somaliland',
+      year: (json['year'] as num?)?.toInt() ?? 2024,
+      grade: (json['grade'] as num?)?.toInt() ?? 12,
+      gradeLabel: (json['grade_label'] as String?) ?? 'Form 4',
+      subject: (json['subject'] as String?) ?? 'General',
+      hasCover: json['has_cover'] == true,
+      hasPdf: json['has_pdf'] == true,
+      durationMinutes: (json['duration_minutes'] as num?)?.toInt() ?? 90,
+    );
+  }
+}
+
+class CatalogApiService {
+  CatalogApiService._();
+  static final CatalogApiService instance = CatalogApiService._();
+
+  Dio get _dio => Dio(
+        BaseOptions(
+          baseUrl: AuthApiService.baseUrl,
+          connectTimeout: const Duration(seconds: 30),
+          receiveTimeout: const Duration(seconds: 45),
+        ),
+      );
+
+  String bookCoverUrl(int id) => '${AuthApiService.baseUrl}/v1/books/$id/cover';
+  String bookPdfUrl(int id) => '${AuthApiService.baseUrl}/v1/books/$id/pdf';
+  String examCoverUrl(int id) => '${AuthApiService.baseUrl}/v1/exams/$id/cover';
+  String examPdfUrl(int id) => '${AuthApiService.baseUrl}/v1/exams/$id/pdf';
+
+  Future<List<CatalogBook>> fetchBooks({
+    String? curriculum,
+    int? grade,
+    String? subject,
+    String? query,
+  }) async {
+    if (!AuthApiService.isConfigured) return const [];
+    final res = await _dio.get<List<dynamic>>(
+      '/v1/books',
+      queryParameters: {
+        if (curriculum != null && curriculum.isNotEmpty)
+          'curriculum': curriculum,
+        if (grade != null) 'grade': grade,
+        if (subject != null && subject.isNotEmpty && subject != 'All')
+          'subject': subject,
+        if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
+      },
+    );
+    final raw = res.data ?? const [];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(CatalogBook.fromJson)
+        .toList();
+  }
+
+  Future<List<CatalogExam>> fetchExams({
+    String? curriculum,
+    int? year,
+    int? grade,
+    String? subject,
+  }) async {
+    if (!AuthApiService.isConfigured) return const [];
+    final res = await _dio.get<List<dynamic>>(
+      '/v1/exams',
+      queryParameters: {
+        if (curriculum != null && curriculum.isNotEmpty)
+          'curriculum': curriculum,
+        if (year != null) 'year': year,
+        if (grade != null) 'grade': grade,
+        if (subject != null && subject.isNotEmpty && subject != 'All')
+          'subject': subject,
+      },
+    );
+    final raw = res.data ?? const [];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(CatalogExam.fromJson)
+        .toList();
+  }
+
+  Future<String?> getLocalPdfPath(String cacheKey) async {
+    if (kIsWeb) return null;
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final file = File('${dir.path}/aqoonle_pdfs/$cacheKey.pdf');
+      if (await file.exists() && await file.length() > 100) {
+        return file.path;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<String?> downloadPdfToCache({
+    required String url,
+    required String cacheKey,
+  }) async {
+    if (kIsWeb) return null;
+    final dir = await getApplicationDocumentsDirectory();
+    final folder = Directory('${dir.path}/aqoonle_pdfs');
+    if (!await folder.exists()) {
+      await folder.create(recursive: true);
+    }
+    final targetPath = '${folder.path}/$cacheKey.pdf';
+    await _dio.download(url, targetPath);
+    return targetPath;
+  }
+
+  Future<void> removeCachedPdf(String cacheKey) async {
+    if (kIsWeb) return;
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final file = File('${dir.path}/aqoonle_pdfs/$cacheKey.pdf');
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (_) {}
+  }
+}

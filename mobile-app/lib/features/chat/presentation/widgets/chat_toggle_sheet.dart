@@ -170,7 +170,7 @@ class _ChatToggleSheetState extends ConsumerState<ChatToggleSheet> {
                                   const SizedBox(width: AppSpacing.s12),
                                   Expanded(
                                     child: Text(
-                                      "${student.curriculum == 'somaliland' ? 'Somaliland' : 'Somalia Federal'} · ${strings.gradeWord} ${student.grade}",
+                                      "${student.curriculum == 'somaliland' ? 'Somaliland' : 'Somalia Federal'} · ${student.gradeLabel}",
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       textAlign: TextAlign.end,

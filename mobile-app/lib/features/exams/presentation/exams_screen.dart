@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/network/auth_api_service.dart';
 import '../../../../core/storage/session_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -12,6 +13,8 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../shared/widgets/ios_buttons.dart';
 import '../../../../shared/widgets/ios_glass_pill.dart';
 import '../../../../shared/widgets/ios_grouped_card.dart';
+import '../../../../shared/widgets/pdf_reader_screen.dart';
+import '../../catalog/data/catalog_api_service.dart';
 
 class ExamsScreen extends ConsumerStatefulWidget {
   const ExamsScreen({super.key});
@@ -21,9 +24,55 @@ class ExamsScreen extends ConsumerStatefulWidget {
 }
 
 class _ExamsScreenState extends ConsumerState<ExamsScreen> {
-  int _selectedYear = 2024;
+  int _selectedYear = 2025;
+  List<CatalogExam> _remoteExams = const [];
+  bool _isLoading = false;
+  String? _errorText;
+  String? _loadedCurriculum;
 
-  static const List<int> years = [2024, 2023, 2022, 2021, 2020];
+  static const List<int> fallbackYears = [2024, 2023, 2022, 2021, 2020];
+
+  @override
+  void initState() {
+    super.initState();
+    if (AuthApiService.isConfigured) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _loadExams());
+    } else {
+      _selectedYear = 2024;
+    }
+  }
+
+  Future<void> _loadExams() async {
+    if (!AuthApiService.isConfigured) return;
+    final curriculum = ref.read(studentProvider).curriculum;
+    setState(() {
+      _isLoading = true;
+      _errorText = null;
+      _loadedCurriculum = curriculum;
+    });
+    try {
+      final list = await CatalogApiService.instance.fetchExams(
+        curriculum: curriculum,
+      );
+      if (!mounted) return;
+      final availableYears = list.map((e) => e.year).toSet().toList()
+        ..sort((a, b) => b.compareTo(a));
+      setState(() {
+        _remoteExams = list;
+        _isLoading = false;
+        if (availableYears.isNotEmpty &&
+            !availableYears.contains(_selectedYear)) {
+          _selectedYear = availableYears.first;
+        }
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorText = 'Could not load past exams. Check your connection.';
+      });
+    }
+  }
 
   static const List<Map<String, String>> examSubjects = [
     {"examName": "Somaliland National Exam", "subject": "Biology"},
@@ -49,9 +98,25 @@ class _ExamsScreenState extends ConsumerState<ExamsScreen> {
   Widget build(BuildContext context) {
     final student = ref.watch(studentProvider);
     final accent = AppColors.primary(context);
+    if (AuthApiService.isConfigured &&
+        _loadedCurriculum != null &&
+        _loadedCurriculum != student.curriculum &&
+        !_isLoading) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _loadExams());
+    }
+
     final curriculumPrefix = student.curriculum == 'somaliland'
         ? 'Somaliland National Exam'
         : 'Somalia Federal Exam';
+
+    final years = AuthApiService.isConfigured && _remoteExams.isNotEmpty
+        ? (_remoteExams.map((e) => e.year).toSet().toList()
+          ..sort((a, b) => b.compareTo(a)))
+        : fallbackYears;
+
+    final filteredExams = AuthApiService.isConfigured
+        ? _remoteExams.where((e) => e.year == _selectedYear).toList()
+        : const <CatalogExam>[];
 
     return CupertinoPageScaffold(
       backgroundColor: AppColors.background(context),
@@ -99,19 +164,90 @@ class _ExamsScreenState extends ConsumerState<ExamsScreen> {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.s20),
-                IosGroupedSection(
-                  children: examSubjects.map((exam) {
-                    return _AnimatedExamRow(
-                      examName: curriculumPrefix,
-                      subject: exam["subject"]!,
-                      year: _selectedYear,
-                      accent: accent,
-                      onTap: () {
-                        HapticFeedback.lightImpact();
-                      },
-                    );
-                  }).toList(),
-                ),
+                if (AuthApiService.isConfigured &&
+                    _isLoading &&
+                    _remoteExams.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: AppSpacing.s40),
+                    child:
+                        Center(child: CupertinoActivityIndicator(radius: 14)),
+                  )
+                else if (AuthApiService.isConfigured &&
+                    _errorText != null &&
+                    _remoteExams.isEmpty)
+                  Padding(
+                    padding:
+                        const EdgeInsets.symmetric(vertical: AppSpacing.s24),
+                    child: Column(
+                      children: [
+                        Text(
+                          _errorText!,
+                          textAlign: TextAlign.center,
+                          style: AppTypography.subhead(context),
+                        ),
+                        const SizedBox(height: AppSpacing.s12),
+                        CupertinoButton(
+                          onPressed: _loadExams,
+                          child: Text(
+                            'Try Again',
+                            style: TextStyle(color: accent),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else if (AuthApiService.isConfigured)
+                  filteredExams.isEmpty
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(
+                              vertical: AppSpacing.s32),
+                          child: Center(
+                            child: Text(
+                              'No exams available for $_selectedYear.',
+                              style: AppTypography.subhead(context),
+                            ),
+                          ),
+                        )
+                      : IosGroupedSection(
+                          children: filteredExams.map((exam) {
+                            return _AnimatedExamRow(
+                              examName: '${exam.title} · ${exam.gradeLabel}',
+                              subject: exam.subject,
+                              year: exam.year,
+                              accent: accent,
+                              onTap: () {
+                                HapticFeedback.lightImpact();
+                                if (!exam.hasPdf) return;
+                                Navigator.of(context).push(
+                                  CupertinoPageRoute<void>(
+                                    builder: (_) => PdfReaderScreen(
+                                      title: exam.title,
+                                      subtitle:
+                                          '${exam.subject} · ${exam.year}',
+                                      pdfUrl: CatalogApiService.instance
+                                          .examPdfUrl(exam.id),
+                                      cacheKey: 'exam_${exam.id}',
+                                    ),
+                                  ),
+                                );
+                              },
+                            );
+                          }).toList(),
+                        )
+                else
+                  IosGroupedSection(
+                    children: examSubjects.map((exam) {
+                      return _AnimatedExamRow(
+                        examName: curriculumPrefix,
+                        subject: exam["subject"]!,
+                        year: _selectedYear,
+                        accent: accent,
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                        },
+                      );
+                    }).toList(),
+                  ),
               ],
             ),
           ),

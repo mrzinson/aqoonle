@@ -75,6 +75,8 @@ class StudentState {
     this.activeThreadId = '',
   });
 
+  String get gradeLabel => grade <= 8 ? 'Grade $grade' : 'Form ${grade - 8}';
+
   double get usagePercent => dailyQueriesLimit <= 0
       ? 0.0
       : (dailyQueriesUsed / dailyQueriesLimit).clamp(0.0, 1.0);

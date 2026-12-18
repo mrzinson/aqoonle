@@ -17,6 +17,8 @@ class Exam(Base):
     grade: Mapped[int] = mapped_column(Integer, index=True, nullable=False)  # Grade 8 (Primary) or Grade 12 (Secondary)
     subject: Mapped[str] = mapped_column(String(100), index=True, nullable=False)
     title: Mapped[str] = mapped_column(String(255), nullable=False)  # Imtixaanka Shahaadiga Dowladda 2024
+    cover_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    pdf_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     duration_minutes: Mapped[int] = mapped_column(Integer, default=60, nullable=False)
     
     created_at: Mapped[datetime] = mapped_column(

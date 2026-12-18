@@ -20,6 +20,8 @@ dependencies:
   google_fonts: ^6.2.1
   image_picker: ^1.2.4
   google_sign_in: ^7.2.0
+  pdfrx: ^2.4.8
+  path_provider: ^2.1.7
 
 dev_dependencies:
   flutter_test:

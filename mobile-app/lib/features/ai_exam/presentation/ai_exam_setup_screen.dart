@@ -189,7 +189,7 @@ class _AiExamSetupScreenState extends ConsumerState<AiExamSetupScreen> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '${student.curriculum == 'somaliland' ? 'Somaliland' : 'Somalia'} · Fasal ${student.grade} · ${billing.planName}',
+                            '${student.curriculum == 'somaliland' ? 'Somaliland' : 'Somalia'} · ${student.gradeLabel} · ${billing.planName}',
                             style: AppTypography.caption(context).copyWith(
                               color: accent,
                               fontWeight: FontWeight.w600,
