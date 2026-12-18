@@ -21,7 +21,7 @@ import pymysql
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app.core.config import get_settings  # noqa: E402
+from app.core.config import get_settings
 
 
 def _normalize_curriculum(country: str | None) -> str:
