@@ -119,14 +119,17 @@ def main() -> None:
     if not all([dst_account, dst_ak, dst_sk, dst_bucket]):
         raise RuntimeError("Destination R2_ACCOUNT_ID/ACCESS_KEY/SECRET/BUCKET must be set in .env")
 
+    src_proxy = os.environ.get("SRC_DOWNLOAD_PROXY_URL", "").strip()
     src_public = os.environ.get("SRC_R2_PUBLIC_BASE_URL", "").strip().rstrip("/")
     src_account = os.environ.get("SRC_R2_ACCOUNT_ID", dst_account).strip()
     src_ak = os.environ.get("SRC_R2_ACCESS_KEY_ID", dst_ak).strip()
     src_sk = os.environ.get("SRC_R2_SECRET_ACCESS_KEY", dst_sk).strip()
     src_bucket = os.environ.get("SRC_R2_BUCKET", "").strip()
 
-    if not src_public and not src_bucket:
-        raise RuntimeError("Set SRC_R2_BUCKET or SRC_R2_PUBLIC_BASE_URL before running.")
+    if not src_proxy and not src_public and not src_bucket:
+        raise RuntimeError(
+            "Set SRC_DOWNLOAD_PROXY_URL, SRC_R2_BUCKET, or SRC_R2_PUBLIC_BASE_URL before running."
+        )
 
     keys = _collect_keys(settings)
     print(f"Found {len(keys)} R2 object keys in Aqoonle DB.")
@@ -157,7 +160,10 @@ def main() -> None:
                 continue
 
             # Download from source
-            if src_public:
+            if src_proxy:
+                quoted_key = urllib.parse.quote(key, safe="")
+                src_resp = client.get(f"{src_proxy}{quoted_key}")
+            elif src_public:
                 src_resp = client.get(f"{src_public}/{encoded_key}")
             else:
                 src_uri = f"/{src_bucket}/{encoded_key}"
