@@ -248,6 +248,7 @@ async def check_chat_entitlement(
     user_id: int,
     *,
     has_images: bool,
+    mode: str = "chat",
 ) -> ChatEntitlement:
     settings = get_settings()
     sub = await get_or_create_subscription(db, user_id)
@@ -260,6 +261,11 @@ async def check_chat_entitlement(
             sub.trial_last_reset_date = today
             await db.commit()
 
+        if mode == "ask_ai":
+            raise EntitlementError(
+                code="ask_ai_requires_plus",
+                message="Ask AI waxaa loogu talagalay qorshayaasha Plus ($2) iyo Pro ($5). Fadlan u gudub Plus ama Pro!",
+            )
         if has_images:
             raise EntitlementError(
                 code="trial_no_images",
@@ -312,6 +318,12 @@ async def check_chat_entitlement(
         raise EntitlementError(
             code="server_key_missing",
             message="Adeegga AI-ga hadda cillad farsamo ayaa ku jirta. Fadlan wax yar kadib dib iskugu day.",
+        )
+
+    if mode == "ask_ai" and not bool(PLANS.get(sub.plan, {}).get("can_use_ask_ai", False)):
+        raise EntitlementError(
+            code="ask_ai_requires_plus",
+            message="Ask AI waxaa loogu talagalay qorshayaasha Plus ($2) iyo Pro ($5). Fadlan u gudub Plus ama Pro!",
         )
 
     if has_images:

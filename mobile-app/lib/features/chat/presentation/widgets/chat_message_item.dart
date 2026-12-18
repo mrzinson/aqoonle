@@ -721,6 +721,25 @@ class _ThreeOrbitDotsPainter extends CustomPainter {
 }
 
 /// Renders AI responses cleanly with Headings, Subheadings, Lists, and Accent Highlights.
+class AiMarkdownContent extends StatelessWidget {
+  final String content;
+  final void Function(String prompt)? onQuickReply;
+
+  const AiMarkdownContent({
+    super.key,
+    required this.content,
+    this.onQuickReply,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return _FormattedAiContent(
+      content: content,
+      onQuickReply: onQuickReply,
+    );
+  }
+}
+
 class _FormattedAiContent extends StatelessWidget {
   final String content;
   final void Function(String prompt)? onQuickReply;

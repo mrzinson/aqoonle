@@ -71,6 +71,7 @@ class ChatApiService {
     required bool textbooksOnly,
     required List<ChatMessageModel> history,
     required List<Uint8List> images,
+    String mode = 'chat',
   }) async* {
     final token = await AuthApiService.instance.getToken();
 
@@ -94,6 +95,7 @@ class ChatApiService {
         'textbooks_only': textbooksOnly,
         'history': historyPayload,
         'images_base64': imagesB64,
+        'mode': mode,
       },
     );
 

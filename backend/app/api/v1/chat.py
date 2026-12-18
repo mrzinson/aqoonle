@@ -225,7 +225,10 @@ async def stream_chat(
                 async with async_session_factory() as db:
                     try:
                         entitlement = await check_chat_entitlement(
-                            db, user_id, has_images=bool(data.images_base64)
+                            db,
+                            user_id,
+                            has_images=bool(data.images_base64),
+                            mode=data.mode,
                         )
                     except EntitlementError as ent_err:
                         yield _sse_event(
@@ -247,58 +250,59 @@ async def stream_chat(
                         if current_user.grade:
                             grade = current_user.grade
 
-                        thread: ChatThread | None = None
-                        if thread_id is not None:
-                            t_res = await db.execute(
-                                select(ChatThread).where(
-                                    ChatThread.id == thread_id,
-                                    ChatThread.user_id == current_user.id,
-                                )
-                            )
-                            thread = t_res.scalar_one_or_none()
-
-                        if thread is None:
-                            thread = ChatThread(
-                                user_id=current_user.id,
-                                title="New Chat",
-                                title_locked=False,
-                                meaningful_user_count=0,
-                            )
-                            db.add(thread)
-                            await db.flush()
-
-                        if not thread.title_locked:
-                            if greeting_only:
-                                if thread.meaningful_user_count == 0 and thread.title == "New Chat":
-                                    thread.title = "Salaan"
-                            else:
-                                thread.meaningful_user_count += 1
-                                if thread.title in ("New Chat", "Salaan"):
-                                    thread.title = (
-                                        derive_temporary_title(data.message)
-                                        if data.message.strip()
-                                        else "Image Study Question"
+                        if data.mode != "ask_ai":
+                            thread: ChatThread | None = None
+                            if thread_id is not None:
+                                t_res = await db.execute(
+                                    select(ChatThread).where(
+                                        ChatThread.id == thread_id,
+                                        ChatThread.user_id == current_user.id,
                                     )
-                                if thread.meaningful_user_count >= 2:
-                                    should_generate_final_title = True
+                                )
+                                thread = t_res.scalar_one_or_none()
 
-                        thread_id = thread.id
-                        thread_title = thread.title
+                            if thread is None:
+                                thread = ChatThread(
+                                    user_id=current_user.id,
+                                    title="New Chat",
+                                    title_locked=False,
+                                    meaningful_user_count=0,
+                                )
+                                db.add(thread)
+                                await db.flush()
 
-                        cleaned_images = [
-                            img.split(",", 1)[-1].strip()
-                            for img in data.images_base64[:5]
-                            if img and img.strip()
-                        ]
-                        user_msg = ChatMessage(
-                            thread_id=thread.id,
-                            role="user",
-                            content=data.message.strip(),
-                            attachments=cleaned_images or None,
-                        )
-                        db.add(user_msg)
-                        thread.updated_at = datetime.now(UTC)
-                        await db.commit()
+                            if not thread.title_locked:
+                                if greeting_only:
+                                    if thread.meaningful_user_count == 0 and thread.title == "New Chat":
+                                        thread.title = "Salaan"
+                                else:
+                                    thread.meaningful_user_count += 1
+                                    if thread.title in ("New Chat", "Salaan"):
+                                        thread.title = (
+                                            derive_temporary_title(data.message)
+                                            if data.message.strip()
+                                            else "Image Study Question"
+                                        )
+                                    if thread.meaningful_user_count >= 2:
+                                        should_generate_final_title = True
+
+                            thread_id = thread.id
+                            thread_title = thread.title
+
+                            cleaned_images = [
+                                img.split(",", 1)[-1].strip()
+                                for img in data.images_base64[:5]
+                                if img and img.strip()
+                            ]
+                            user_msg = ChatMessage(
+                                thread_id=thread.id,
+                                role="user",
+                                content=data.message.strip(),
+                                attachments=cleaned_images or None,
+                            )
+                            db.add(user_msg)
+                            thread.updated_at = datetime.now(UTC)
+                            await db.commit()
             except Exception as exc:
                 logger.warning("Failed to persist user chat message: %s", exc)
 
@@ -359,7 +363,7 @@ async def stream_chat(
             except Exception as exc:
                 logger.warning("Failed to record chat usage: %s", exc)
 
-        if thread_id is not None and full_text and async_session_factory is not None:
+        if data.mode != "ask_ai" and thread_id is not None and full_text and async_session_factory is not None:
             try:
                 async with async_session_factory() as db:
                     ai_msg = ChatMessage(

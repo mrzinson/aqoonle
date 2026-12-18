@@ -17,6 +17,7 @@ class ChatStreamRequest(BaseModel):
     textbooks_only: bool = Field(default=False)
     history: list[ChatHistoryItem] = Field(default_factory=list, max_length=20)
     images_base64: list[str] = Field(default_factory=list, max_length=5)
+    mode: str = Field(default="chat", pattern="^(chat|ask_ai)$")
 
 
 class ThreadSummaryResponse(BaseModel):
