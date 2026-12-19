@@ -17,6 +17,7 @@ class ChatStreamEvent {
   final String? phase;
   final int? threadId;
   final String? title;
+  final List<BookSource> sources;
   final String? errorCode;
   final int retryAfterSeconds;
 
@@ -26,6 +27,7 @@ class ChatStreamEvent {
     this.phase,
     this.threadId,
     this.title,
+    this.sources = const [],
     this.errorCode,
     this.retryAfterSeconds = 0,
   });
@@ -48,6 +50,28 @@ class ChatApiService {
   static final ChatApiService instance = ChatApiService._();
 
   final Map<int, ChatMessagePage> _threadCache = {};
+
+  static List<BookSource> _parseSources(dynamic raw) {
+    if (raw is! List) return const [];
+    final out = <BookSource>[];
+    for (final item in raw) {
+      if (item is Map<String, dynamic>) {
+        final title = (item['book_title'] as String?) ??
+            (item['title'] as String?) ??
+            'Book';
+        final page = (item['page_number'] as num?)?.toInt() ?? 1;
+        final bookId = (item['book_id'] as num?)?.toInt();
+        out.add(
+          BookSource(
+            bookTitle: title,
+            pageNumber: page,
+            bookId: bookId,
+          ),
+        );
+      }
+    }
+    return out;
+  }
 
   Dio _buildDio(String? token) => Dio(
         BaseOptions(
@@ -138,6 +162,7 @@ class ChatApiService {
                 type: 'done',
                 threadId: parsed['thread_id'] as int?,
                 title: parsed['title'] as String?,
+                sources: _parseSources(parsed['sources']),
               );
             } else if (currentEvent == 'error') {
               yield ChatStreamEvent(
@@ -248,6 +273,7 @@ class ChatApiService {
             role: (item['role'] as String?) ?? 'assistant',
             content: (item['content'] as String?) ?? '',
             images: decodedImages,
+            sources: _parseSources(item['sources']),
             isInternetFallback:
                 (item['is_internet_fallback'] as bool?) ?? false,
             createdAt:

@@ -751,7 +751,7 @@ class _FormattedAiContent extends StatelessWidget {
   });
 
   static String _cleanMathAndArtifacts(String raw) {
-    var s = raw;
+    var s = raw.replaceAll(RegExp(r'<(?:bos|eos|pad|unk)>'), '');
     // Strip block/inline LaTeX delimiters without touching currency like $5 or $2.00
     s = s.replaceAll(r'\[', '').replaceAll(r'\]', '');
     s = s.replaceAll(r'\(', '').replaceAll(r'\)', '');

@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 from datetime import UTC, datetime
@@ -34,6 +35,7 @@ from app.services.gemini_service import (
     stream_gemini_chat,
 )
 from app.services.greeting_detector import derive_temporary_title, is_greeting_only
+from app.services.rag_service import retrieve_book_context
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/chat", tags=["AI Study Chat"])
@@ -218,16 +220,35 @@ async def stream_chat(
         curriculum = data.curriculum
         grade = data.grade
         greeting_only = (not data.images_base64) and is_greeting_only(data.message)
+        effective_images = list(data.images_base64)
+        rag_context = ""
+        rag_sources: list[dict] = []
 
         entitlement: ChatEntitlement | None = None
         if user_id is not None and async_session_factory is not None:
             try:
                 async with async_session_factory() as db:
+                    # If follow-up has no new image, pull recent image from this thread
+                    if not effective_images and thread_id is not None and data.mode != "ask_ai":
+                        recent_res = await db.execute(
+                            select(ChatMessage.attachments)
+                            .where(
+                                ChatMessage.thread_id == thread_id,
+                                ChatMessage.role == "user",
+                            )
+                            .order_by(desc(ChatMessage.id))
+                            .limit(2)
+                        )
+                        for att in recent_res.scalars().all():
+                            if isinstance(att, list) and att:
+                                effective_images = [str(x) for x in att[:2] if x]
+                                break
+
                     try:
                         entitlement = await check_chat_entitlement(
                             db,
                             user_id,
-                            has_images=bool(data.images_base64),
+                            has_images=bool(effective_images),
                             mode=data.mode,
                         )
                     except EntitlementError as ent_err:
@@ -249,6 +270,25 @@ async def stream_chat(
                             curriculum = current_user.curriculum
                         if current_user.grade:
                             grade = current_user.grade
+
+                    if data.mode != "ask_ai" and not greeting_only and not effective_images:
+                        try:
+                            rag_res = await asyncio.wait_for(
+                                retrieve_book_context(
+                                    db,
+                                    query=data.message,
+                                    curriculum=curriculum,
+                                    grade=grade,
+                                    subject=data.subject,
+                                ),
+                                timeout=1.8,
+                            )
+                            rag_context = rag_res.context_block
+                            rag_sources = rag_res.sources
+                        except Exception as rag_exc:
+                            logger.debug("RAG lookup skipped/timed out: %s", rag_exc)
+
+                    if current_user is not None:
 
                         if data.mode != "ask_ai":
                             thread: ChatThread | None = None
@@ -313,6 +353,8 @@ async def stream_chat(
             textbooks_only=data.textbooks_only,
             student_name=student_name,
         )
+        if rag_context:
+            system_instruction = f"{system_instruction}\n\n## Official Textbook Context\n{rag_context}"
 
         collected_chunks: list[str] = []
         usage_out: dict[str, int] = {"prompt_tokens": 0, "output_tokens": 0}
@@ -320,7 +362,7 @@ async def stream_chat(
             async for chunk in stream_gemini_chat(
                 message=data.message,
                 history=history_dicts,
-                images_base64=data.images_base64,
+                images_base64=effective_images,
                 system_instruction=system_instruction,
                 api_key_override=entitlement.api_key if entitlement else None,
                 candidate_keys=entitlement.candidate_keys if entitlement else None,
@@ -378,7 +420,7 @@ async def stream_chat(
                         thread_id=thread_id,
                         role="assistant",
                         content=full_text,
-                        sources=None,
+                        sources=rag_sources or None,
                         is_internet_fallback=False,
                     )
                     db.add(ai_msg)
@@ -414,7 +456,7 @@ async def stream_chat(
             {
                 "thread_id": thread_id,
                 "title": thread_title,
-                "sources": [],
+                "sources": rag_sources,
             },
         )
 

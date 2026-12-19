@@ -15,8 +15,10 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../shared/widgets/aqoonle_logo.dart';
 import '../../../../shared/widgets/ios_glass_pill.dart';
+import '../../../../shared/widgets/pdf_reader_screen.dart';
 import '../../../../shared/widgets/telegram_wallpaper.dart';
 import '../../billing/presentation/billing_provider.dart';
+import '../../catalog/data/catalog_api_service.dart';
 import '../data/chat_api_service.dart';
 import '../domain/chat_message.dart';
 import 'widgets/chat_input_bar.dart';
@@ -325,6 +327,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     var pendingReveal = '';
     var streamFinished = false;
     String? doneTitle;
+    var doneSources = const <BookSource>[];
 
     // Only show "Sending..." if upload/connection genuinely takes > 450ms.
     final slowSendTimer = Timer(const Duration(milliseconds: 450), () {
@@ -437,6 +440,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             _activeBackendThreadId = event.threadId;
             doneTitle = event.title;
           }
+          if (event.sources.isNotEmpty) {
+            doneSources = event.sources;
+          }
           ref.read(billingProvider.notifier).refresh();
         } else if (event.type == 'error') {
           if (event.errorCode == 'trial_pool_busy') {
@@ -487,9 +493,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         if (!receivedAnyDelta) {
           _messages.removeWhere((m) => m.id == aiMsgId);
           _isGenerating = false;
-        } else if (pendingReveal.isEmpty) {
-          _revealTimer?.cancel();
-          _isGenerating = false;
+        } else {
+          if (doneSources.isNotEmpty) {
+            final aIdx = _messages.indexWhere((m) => m.id == aiMsgId);
+            if (aIdx != -1) {
+              _messages[aIdx] = _messages[aIdx].copyWith(sources: doneSources);
+            }
+          }
+          if (pendingReveal.isEmpty) {
+            _revealTimer?.cancel();
+            _isGenerating = false;
+          }
         }
       });
     } on NoInternetFailure {
@@ -592,6 +606,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   void _handleSourceTap(BookSource source) {
+    if (source.bookId != null) {
+      Navigator.of(context).push(
+        CupertinoPageRoute<void>(
+          builder: (_) => PdfReaderScreen(
+            title: source.bookTitle,
+            subtitle: 'Page ${source.pageNumber}',
+            pdfUrl: CatalogApiService.instance.bookPdfUrl(source.bookId!),
+            cacheKey: 'book_${source.bookId}',
+            initialPage: source.pageNumber,
+          ),
+        ),
+      );
+      return;
+    }
     context.push(AppRoutes.library, extra: source.pageNumber);
   }
 

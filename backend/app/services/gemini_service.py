@@ -133,7 +133,7 @@ async def stream_gemini_chat(
             gen_config = dict(base_gen_config)
             if "2.5" in active_model:
                 gen_config["thinkingConfig"] = {
-                    "thinkingBudget": 256 if has_images else 128,
+                    "thinkingBudget": 1024 if has_images else 128,
                 }
             payload: dict[str, Any] = {
                 "system_instruction": {"parts": [{"text": system_instruction}]},

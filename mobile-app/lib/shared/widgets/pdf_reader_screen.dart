@@ -29,6 +29,7 @@ class PdfReaderScreen extends ConsumerStatefulWidget {
   final String subtitle;
   final String pdfUrl;
   final String cacheKey;
+  final int initialPage;
 
   const PdfReaderScreen({
     super.key,
@@ -36,6 +37,7 @@ class PdfReaderScreen extends ConsumerStatefulWidget {
     required this.subtitle,
     required this.pdfUrl,
     required this.cacheKey,
+    this.initialPage = 1,
   });
 
   @override
@@ -476,6 +478,10 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
         setState(() {
           _totalPages = document.pages.length;
         });
+        if (widget.initialPage > 1 &&
+            widget.initialPage <= document.pages.length) {
+          controller.goToPage(pageNumber: widget.initialPage);
+        }
         try {
           final outline = await document.loadOutline();
           if (mounted && outline.isNotEmpty) {
