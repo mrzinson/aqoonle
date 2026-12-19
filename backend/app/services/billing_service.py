@@ -300,7 +300,7 @@ async def check_chat_entitlement(
             api_key=ready_keys[0],
             candidate_keys=ready_keys,
             model_name=settings.GEMINI_CHAT_MODEL,
-            max_output_tokens=1400,
+            max_output_tokens=2048,
         )
 
     expires_at = _ensure_utc(sub.expires_at)

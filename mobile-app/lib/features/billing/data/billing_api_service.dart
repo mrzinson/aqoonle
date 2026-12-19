@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/network/auth_api_service.dart';
 import '../domain/billing_models.dart';
@@ -141,22 +144,55 @@ class BillingApiService {
         ),
       );
 
-  Future<BillingStatusModel> fetchStatus() async {
+  static const _cacheKey = 'aqoonle_billing_status_json';
+
+  Future<BillingStatusModel?> loadCachedStatus() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_cacheKey);
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        return BillingStatusModel.fromJson(decoded);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<void> clearCachedStatus() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_cacheKey);
+    } catch (_) {}
+  }
+
+  Future<BillingStatusModel?> fetchStatus() async {
     if (!AuthApiService.isConfigured) {
       return BillingStatusModel.previewFallback;
     }
     final token = await AuthApiService.instance.getToken();
     if (token == null || token.isEmpty) {
-      return BillingStatusModel.previewFallback;
+      return null;
     }
     final dio = _buildDio(token);
-    try {
-      final res = await dio.get<Map<String, dynamic>>('/v1/billing/status');
-      if (res.data != null) {
-        return BillingStatusModel.fromJson(res.data!);
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        final res = await dio.get<Map<String, dynamic>>('/v1/billing/status');
+        if (res.data != null) {
+          final model = BillingStatusModel.fromJson(res.data!);
+          try {
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setString(_cacheKey, jsonEncode(res.data!));
+          } catch (_) {}
+          return model;
+        }
+      } catch (_) {
+        if (attempt == 0) {
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+        }
       }
-    } catch (_) {}
-    return BillingStatusModel.previewFallback;
+    }
+    return null;
   }
 
   Future<List<PaymentRequestModel>> fetchPayments() async {

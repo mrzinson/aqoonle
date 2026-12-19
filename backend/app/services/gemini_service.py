@@ -133,7 +133,7 @@ async def stream_gemini_chat(
             gen_config = dict(base_gen_config)
             if "2.5" in active_model:
                 gen_config["thinkingConfig"] = {
-                    "thinkingBudget": 768 if has_images else 256,
+                    "thinkingBudget": 256 if has_images else 128,
                 }
             payload: dict[str, Any] = {
                 "system_instruction": {"parts": [{"text": system_instruction}]},
@@ -171,9 +171,14 @@ async def stream_gemini_chat(
 
                         if response.status_code != 200:
                             body = await response.aread()
-                            raise RuntimeError(
-                                f"Gemini API error ({response.status_code}): {body.decode('utf-8', errors='ignore')[:240]}"
+                            err_msg = (
+                                f"Gemini API error ({response.status_code}): "
+                                f"{body.decode('utf-8', errors='ignore')[:240]}"
                             )
+                            if has_next_model and not emitted_any:
+                                logger.warning("%s; falling back to next model.", err_msg)
+                                break
+                            raise RuntimeError(err_msg)
 
                         async for raw_line in response.aiter_lines():
                             line = raw_line.strip()

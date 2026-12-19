@@ -345,9 +345,17 @@ async def stream_chat(
             )
             return
         except Exception as exc:
-            logger.error("Gemini streaming failed: %s", exc)
-            yield _sse_event("error", {"message": "AI response interrupted. Please try again."})
-            return
+            partial = "".join(collected_chunks).strip()
+            if partial:
+                logger.warning(
+                    "Gemini stream ended early after %d chars (%s); keeping partial response.",
+                    len(partial),
+                    exc,
+                )
+            else:
+                logger.error("Gemini streaming failed: %s", exc)
+                yield _sse_event("error", {"message": "AI response interrupted. Please try again."})
+                return
 
         full_text = "".join(collected_chunks).strip()
         if user_id is not None and full_text and async_session_factory is not None:

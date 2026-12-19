@@ -35,10 +35,18 @@ class AskAiTurn {
   }
 }
 
-enum _DragHandle { none, move, topLeft, topRight, bottomLeft, bottomRight }
+enum _DragHandle {
+  none,
+  move,
+  topLeft,
+  topRight,
+  bottomLeft,
+  bottomRight,
+  lasso
+}
 
-/// TikTok Visual Search style crop overlay: crisp white rounded box with thick
-/// corner brackets (`┏ ┓ ┗ ┛`), draggable corners + center, and live crop updates.
+/// TikTok Visual Search style crop overlay: supports both freehand lasso
+/// drawing (glowing cyan/white stroke) and draggable rounded corner brackets.
 class VisualCropOverlay extends StatefulWidget {
   final Rect? cropRect;
   final ValueChanged<Rect?> onCropChanged;
@@ -59,6 +67,7 @@ class _VisualCropOverlayState extends State<VisualCropOverlay> {
   _DragHandle _activeHandle = _DragHandle.none;
   Offset? _lastPos;
   Rect? _localRect;
+  List<Offset> _lassoPoints = [];
 
   @override
   void initState() {
@@ -105,19 +114,28 @@ class _VisualCropOverlayState extends State<VisualCropOverlay> {
             _lastPos = details.localPosition;
             final handle = _hitTest(details.localPosition, rect);
             if (handle == _DragHandle.none) {
-              _activeHandle = _DragHandle.bottomRight;
+              _activeHandle = _DragHandle.lasso;
               final p = Offset(
                 details.localPosition.dx.clamp(0.0, maxW),
                 details.localPosition.dy.clamp(0.0, maxH),
               );
-              _localRect = Rect.fromPoints(p, p);
+              setState(() => _lassoPoints = [p]);
             } else {
               _activeHandle = handle;
               _localRect = rect;
+              _lassoPoints = [];
+              widget.onCropChanged(_localRect);
             }
-            widget.onCropChanged(_localRect);
           },
           onPanUpdate: (details) {
+            if (_activeHandle == _DragHandle.lasso) {
+              final p = Offset(
+                details.localPosition.dx.clamp(0.0, maxW),
+                details.localPosition.dy.clamp(0.0, maxH),
+              );
+              setState(() => _lassoPoints = [..._lassoPoints, p]);
+              return;
+            }
             final cur = _localRect ?? rect;
             final dx = details.localPosition.dx -
                 (_lastPos?.dx ?? details.localPosition.dx);
@@ -165,6 +183,7 @@ class _VisualCropOverlayState extends State<VisualCropOverlay> {
                   (cur.bottom + dy).clamp(cur.top + minSize, maxH),
                 );
                 break;
+              case _DragHandle.lasso:
               case _DragHandle.none:
                 break;
             }
@@ -172,6 +191,36 @@ class _VisualCropOverlayState extends State<VisualCropOverlay> {
             widget.onCropChanged(next);
           },
           onPanEnd: (_) {
+            if (_activeHandle == _DragHandle.lasso && _lassoPoints.length > 2) {
+              var minX = double.infinity;
+              var minY = double.infinity;
+              var maxX = -double.infinity;
+              var maxY = -double.infinity;
+              for (final p in _lassoPoints) {
+                if (p.dx < minX) minX = p.dx;
+                if (p.dy < minY) minY = p.dy;
+                if (p.dx > maxX) maxX = p.dx;
+                if (p.dy > maxY) maxY = p.dy;
+              }
+              final lassoRect = Rect.fromLTRB(
+                (minX - 10).clamp(0.0, maxW),
+                (minY - 10).clamp(0.0, maxH),
+                (maxX + 10).clamp(0.0, maxW),
+                (maxY + 10).clamp(0.0, maxH),
+              );
+              _activeHandle = _DragHandle.none;
+              if (lassoRect.width >= 36 && lassoRect.height >= 36) {
+                setState(() {
+                  _lassoPoints = [];
+                  _localRect = lassoRect;
+                });
+                widget.onCropChanged(lassoRect);
+                widget.onCropCommitted(lassoRect);
+                return;
+              }
+              setState(() => _lassoPoints = []);
+              return;
+            }
             _activeHandle = _DragHandle.none;
             final finalRect = _localRect ?? rect;
             if (finalRect.width < 48 || finalRect.height < 48) {
@@ -190,7 +239,10 @@ class _VisualCropOverlayState extends State<VisualCropOverlay> {
             fit: StackFit.expand,
             children: [
               CustomPaint(
-                painter: _TikTokCropPainter(cropRect: rect),
+                painter: _TikTokCropPainter(
+                  cropRect: rect,
+                  lassoPoints: _lassoPoints,
+                ),
               ),
               Positioned(
                 bottom: 14,
@@ -208,7 +260,7 @@ class _VisualCropOverlayState extends State<VisualCropOverlay> {
                           BorderRadius.circular(AppSpacing.radiusPill),
                     ),
                     child: const Text(
-                      'Ku beeg su’aasha · Jiid geesaha ama dhexda',
+                      'Ku xariiq ama ku beeg su’aasha',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -228,8 +280,9 @@ class _VisualCropOverlayState extends State<VisualCropOverlay> {
 
 class _TikTokCropPainter extends CustomPainter {
   final Rect cropRect;
+  final List<Offset> lassoPoints;
 
-  _TikTokCropPainter({required this.cropRect});
+  _TikTokCropPainter({required this.cropRect, this.lassoPoints = const []});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -298,11 +351,39 @@ class _TikTokCropPainter extends CustomPainter {
         ..lineTo(cropRect.right, cropRect.bottom - arm),
       cornerPaint,
     );
+
+    if (lassoPoints.length > 1) {
+      final lassoPath = Path()
+        ..moveTo(lassoPoints.first.dx, lassoPoints.first.dy);
+      for (var i = 1; i < lassoPoints.length; i++) {
+        lassoPath.lineTo(lassoPoints[i].dx, lassoPoints[i].dy);
+      }
+      canvas.drawPath(
+        lassoPath,
+        Paint()
+          ..color = const Color(0xFF38BDF8).withValues(alpha: 0.70)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 10.0
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+      );
+      canvas.drawPath(
+        lassoPath,
+        Paint()
+          ..color = CupertinoColors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4.5
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
+    }
   }
 
   @override
   bool shouldRepaint(covariant _TikTokCropPainter oldDelegate) {
-    return oldDelegate.cropRect != cropRect;
+    return oldDelegate.cropRect != cropRect ||
+        oldDelegate.lassoPoints != lassoPoints;
   }
 }
 
@@ -313,6 +394,7 @@ class PdfAskAiSheet extends StatefulWidget {
   final bool isVisualCropActive;
   final int currentPage;
   final int totalPages;
+  final int autoCollapseToken;
   final List<AskAiTurn> turns;
   final bool isGenerating;
   final String? errorText;
@@ -327,6 +409,7 @@ class PdfAskAiSheet extends StatefulWidget {
     required this.isVisualCropActive,
     required this.currentPage,
     required this.totalPages,
+    this.autoCollapseToken = 0,
     required this.turns,
     required this.isGenerating,
     required this.errorText,
@@ -344,6 +427,7 @@ class _PdfAskAiSheetState extends State<PdfAskAiSheet> {
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   bool _collapsedToPeek = false;
+  double? _manualHeight;
 
   static const List<String> _quickPrompts = [
     'Xalli su’aashan',
@@ -354,8 +438,21 @@ class _PdfAskAiSheetState extends State<PdfAskAiSheet> {
   @override
   void didUpdateWidget(covariant PdfAskAiSheet oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!oldWidget.isVisualCropActive && widget.isVisualCropActive) {
+      _collapsedToPeek = true;
+      _manualHeight = null;
+    }
+    if (oldWidget.autoCollapseToken != widget.autoCollapseToken) {
+      _collapsedToPeek = true;
+      _manualHeight = null;
+    }
+    if (!oldWidget.isGenerating && widget.isGenerating) {
+      _collapsedToPeek = false;
+      _manualHeight = null;
+    }
     if (oldWidget.turns.isEmpty && widget.turns.isNotEmpty) {
       _collapsedToPeek = false;
+      _manualHeight = null;
     }
     if (widget.turns.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -376,11 +473,20 @@ class _PdfAskAiSheetState extends State<PdfAskAiSheet> {
   void _submit([String? preset]) {
     if (widget.isGenerating) return;
     final text = (preset ?? _controller.text).trim();
-    if (text.isEmpty && widget.turns.isNotEmpty) return;
+    final hasCroppedPreview = widget.previewThumbnail != null;
+    if (text.isEmpty && !hasCroppedPreview && widget.turns.isNotEmpty) return;
     HapticFeedback.lightImpact();
     if (preset == null) _controller.clear();
+    setState(() {
+      _collapsedToPeek = false;
+      _manualHeight = null;
+    });
     widget.onSend(
-      text.isEmpty ? 'Ii sharax waxa boggan ku qoran.' : text,
+      text.isEmpty
+          ? (hasCroppedPreview
+              ? 'Xalli qaybta sawirka ku jirta.'
+              : 'Ii sharax waxa boggan ku qoran.')
+          : text,
     );
   }
 
@@ -390,16 +496,20 @@ class _PdfAskAiSheetState extends State<PdfAskAiSheet> {
     final isDark = AppColors.isDark(context);
     final hasConversation = widget.turns.isNotEmpty;
     final screenH = MediaQuery.of(context).size.height;
+    final expandedH = (screenH * 0.72).clamp(360.0, 640.0);
+    const peekH = 156.0;
     final targetHeight = !hasConversation
         ? null
-        : (_collapsedToPeek ? 156.0 : (screenH * 0.70).clamp(360.0, 620.0));
+        : (_manualHeight ?? (_collapsedToPeek ? peekH : expandedH));
 
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       child: BackdropFilter(
         filter: ui.ImageFilter.blur(sigmaX: 36, sigmaY: 36),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 280),
+          duration: _manualHeight != null
+              ? Duration.zero
+              : const Duration(milliseconds: 280),
           curve: Curves.easeOutCubic,
           height: targetHeight,
           decoration: BoxDecoration(
@@ -424,98 +534,137 @@ class _PdfAskAiSheetState extends State<PdfAskAiSheet> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    width: 38,
-                    height: 4,
-                    margin: const EdgeInsets.only(top: 8, bottom: 2),
-                    decoration: BoxDecoration(
-                      color: AppColors.secondaryLabel(context)
-                          .withValues(alpha: 0.45),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 12, 8),
-                    child: Row(
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onVerticalDragUpdate: hasConversation
+                        ? (details) {
+                            final current = _manualHeight ??
+                                (_collapsedToPeek ? peekH : expandedH);
+                            setState(() {
+                              _manualHeight = (current - details.delta.dy)
+                                  .clamp(peekH, screenH * 0.86);
+                            });
+                          }
+                        : null,
+                    onVerticalDragEnd: hasConversation
+                        ? (details) {
+                            final current = _manualHeight ??
+                                (_collapsedToPeek ? peekH : expandedH);
+                            final vy = details.primaryVelocity ?? 0;
+                            setState(() {
+                              _manualHeight = null;
+                              if (vy > 280) {
+                                _collapsedToPeek = true;
+                              } else if (vy < -280) {
+                                _collapsedToPeek = false;
+                              } else {
+                                _collapsedToPeek =
+                                    current < (peekH + expandedH) * 0.45;
+                              }
+                            });
+                          }
+                        : null,
+                    child: Column(
                       children: [
-                        const AqoonleLogo(size: 34, radius: 10),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Ask Aqoonle',
-                                style: AppTypography.headline(context),
-                              ),
-                              Text(
-                                widget.isVisualCropActive
-                                    ? 'Qaybta la jaray waa diyaar'
-                                    : 'Page ${widget.currentPage}${widget.totalPages > 0 ? ' / ${widget.totalPages}' : ''} · Toos u weydii',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTypography.caption(context),
-                              ),
-                            ],
+                        Container(
+                          width: 38,
+                          height: 4,
+                          margin: const EdgeInsets.only(top: 8, bottom: 2),
+                          decoration: BoxDecoration(
+                            color: AppColors.secondaryLabel(context)
+                                .withValues(alpha: 0.45),
+                            borderRadius: BorderRadius.circular(2),
                           ),
                         ),
-                        if (widget.onOpenChapters != null)
-                          CupertinoButton(
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            minimumSize: const Size(36, 36),
-                            onPressed: widget.onOpenChapters,
-                            child: Container(
-                              padding: const EdgeInsets.all(7),
-                              decoration: BoxDecoration(
-                                color: AppColors.cardBackground(context)
-                                    .withValues(alpha: 0.55),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: AppColors.separator(context),
-                                  width: 0.6,
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 12, 8),
+                          child: Row(
+                            children: [
+                              const AqoonleLogo(size: 34, radius: 10),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Ask Aqoonle',
+                                      style: AppTypography.headline(context),
+                                    ),
+                                    Text(
+                                      widget.isVisualCropActive
+                                          ? 'Qaybta la jaray waa diyaar'
+                                          : 'Page ${widget.currentPage}${widget.totalPages > 0 ? ' / ${widget.totalPages}' : ''} · Toos u weydii',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTypography.caption(context),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              child: Icon(
-                                CupertinoIcons.list_bullet,
-                                size: 16,
-                                color: AppColors.label(context),
+                              if (widget.onOpenChapters != null)
+                                CupertinoButton(
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 6),
+                                  minimumSize: const Size(36, 36),
+                                  onPressed: widget.onOpenChapters,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(7),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.cardBackground(context)
+                                          .withValues(alpha: 0.55),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: AppColors.separator(context),
+                                        width: 0.6,
+                                      ),
+                                    ),
+                                    child: Icon(
+                                      CupertinoIcons.list_bullet,
+                                      size: 16,
+                                      color: AppColors.label(context),
+                                    ),
+                                  ),
+                                ),
+                              if (hasConversation)
+                                CupertinoButton(
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 6),
+                                  minimumSize: const Size(36, 36),
+                                  onPressed: () {
+                                    HapticFeedback.selectionClick();
+                                    setState(() {
+                                      _manualHeight = null;
+                                      _collapsedToPeek = !_collapsedToPeek;
+                                    });
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.all(7),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.cardBackground(context)
+                                          .withValues(alpha: 0.55),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Icon(
+                                      _collapsedToPeek
+                                          ? CupertinoIcons.chevron_up
+                                          : CupertinoIcons.chevron_down,
+                                      size: 16,
+                                      color: AppColors.label(context),
+                                    ),
+                                  ),
+                                ),
+                              CupertinoButton(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 6),
+                                minimumSize: const Size(36, 36),
+                                onPressed: widget.onClose,
+                                child: Icon(
+                                  CupertinoIcons.xmark_circle_fill,
+                                  size: 24,
+                                  color: AppColors.secondaryLabel(context),
+                                ),
                               ),
-                            ),
-                          ),
-                        if (hasConversation)
-                          CupertinoButton(
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            minimumSize: const Size(36, 36),
-                            onPressed: () {
-                              HapticFeedback.selectionClick();
-                              setState(
-                                () => _collapsedToPeek = !_collapsedToPeek,
-                              );
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.all(7),
-                              decoration: BoxDecoration(
-                                color: AppColors.cardBackground(context)
-                                    .withValues(alpha: 0.55),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                _collapsedToPeek
-                                    ? CupertinoIcons.chevron_up
-                                    : CupertinoIcons.chevron_down,
-                                size: 16,
-                                color: AppColors.label(context),
-                              ),
-                            ),
-                          ),
-                        CupertinoButton(
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          minimumSize: const Size(36, 36),
-                          onPressed: widget.onClose,
-                          child: Icon(
-                            CupertinoIcons.xmark_circle_fill,
-                            size: 24,
-                            color: AppColors.secondaryLabel(context),
+                            ],
                           ),
                         ),
                       ],
@@ -535,7 +684,7 @@ class _PdfAskAiSheetState extends State<PdfAskAiSheet> {
                               child: Container(
                                 margin: const EdgeInsets.only(bottom: 10),
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
+                                  horizontal: 12,
                                   vertical: 9,
                                 ),
                                 decoration: BoxDecoration(
@@ -549,13 +698,37 @@ class _PdfAskAiSheetState extends State<PdfAskAiSheet> {
                                     ),
                                   ],
                                 ),
-                                child: Text(
-                                  turn.text,
-                                  style: const TextStyle(
-                                    fontSize: 14.5,
-                                    color: CupertinoColors.white,
-                                    fontWeight: FontWeight.w500,
-                                  ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (turn.imageBytes != null) ...[
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                            maxWidth: 180,
+                                            maxHeight: 130,
+                                          ),
+                                          child: Image.memory(
+                                            turn.imageBytes!,
+                                            fit: BoxFit.cover,
+                                          ),
+                                        ),
+                                      ),
+                                      if (turn.text.isNotEmpty)
+                                        const SizedBox(height: 6),
+                                    ],
+                                    if (turn.text.isNotEmpty)
+                                      Text(
+                                        turn.text,
+                                        style: const TextStyle(
+                                          fontSize: 14.5,
+                                          color: CupertinoColors.white,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
                             );

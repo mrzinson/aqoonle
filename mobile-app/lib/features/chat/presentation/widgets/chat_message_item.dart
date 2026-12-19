@@ -750,10 +750,95 @@ class _FormattedAiContent extends StatelessWidget {
     this.onQuickReply,
   });
 
+  static String _cleanMathAndArtifacts(String raw) {
+    var s = raw;
+    // Strip block/inline LaTeX delimiters without touching currency like $5 or $2.00
+    s = s.replaceAll(r'\[', '').replaceAll(r'\]', '');
+    s = s.replaceAll(r'\(', '').replaceAll(r'\)', '');
+    s = s.replaceAllMapped(
+      RegExp(r'\$\$([^$]+)\$\$'),
+      (m) => m.group(1)!.trim(),
+    );
+    s = s.replaceAllMapped(
+      RegExp(r'\$([^$\n]*[\\^_=+\-*/a-zA-Z][^$\n]*)\$'),
+      (m) => m.group(1)!.trim(),
+    );
+
+    // Unwrap \text{...}, \mathrm{...}, \mathbf{...}
+    s = s.replaceAllMapped(
+      RegExp(r'\\(?:text|mathrm|mathbf|mathit)\{([^{}]*)\}'),
+      (m) => m.group(1)!,
+    );
+    // Fractions: \frac{a}{b} -> a/b or (a)/(b)
+    for (var i = 0; i < 3; i++) {
+      s = s.replaceAllMapped(
+        RegExp(r'\\d?frac\{([^{}]+)\}\{([^{}]+)\}'),
+        (m) {
+          final numStr = m.group(1)!.trim();
+          final denStr = m.group(2)!.trim();
+          final n = numStr.contains(' ') ? '($numStr)' : numStr;
+          final d = denStr.contains(' ') ? '($denStr)' : denStr;
+          return '$n/$d';
+        },
+      );
+    }
+    // Roots: \sqrt{x} -> √(x)
+    s = s.replaceAllMapped(
+      RegExp(r'\\sqrt\{([^{}]+)\}'),
+      (m) => '√(${m.group(1)!.trim()})',
+    );
+
+    const replacements = <String, String>{
+      r'\times': '×',
+      r'\div': '÷',
+      r'\cdot': '·',
+      r'\pm': '±',
+      r'\approx': '≈',
+      r'\neq': '≠',
+      r'\leq': '≤',
+      r'\le': '≤',
+      r'\geq': '≥',
+      r'\ge': '≥',
+      r'\rightarrow': '→',
+      r'\Rightarrow': '⇒',
+      r'\to': '→',
+      r'\pi': 'π',
+      r'\theta': 'θ',
+      r'\alpha': 'α',
+      r'\beta': 'β',
+      r'\gamma': 'γ',
+      r'\Delta': 'Δ',
+      r'\sigma': 'σ',
+      r'\omega': 'ω',
+      r'\infty': '∞',
+      r'\circ': '°',
+      r'\left': '',
+      r'\right': '',
+      r'\,': ' ',
+      r'\;': ' ',
+      r'\quad': '  ',
+    };
+    replacements.forEach((k, v) => s = s.replaceAll(k, v));
+
+    s = s
+        .replaceAll(RegExp(r'\^\s*\{?\s*\\?circ\s*\}?'), '°')
+        .replaceAll(RegExp(r'\^\{?2\}?(?!\d)'), '²')
+        .replaceAll(RegExp(r'\^\{?3\}?(?!\d)'), '³')
+        .replaceAll(RegExp(r'\^\{?1\}?(?!\d)'), '¹')
+        .replaceAll(RegExp(r'\^\{?0\}?(?!\d)'), '⁰');
+
+    // Convert multiplication "2 * 3" into "2 × 3" so it doesn't trigger broken italics
+    s = s.replaceAllMapped(
+      RegExp(r'(\d)\s*\*\s*(\d)'),
+      (m) => '${m.group(1)} × ${m.group(2)}',
+    );
+    return s;
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = AppColors.isDark(context);
-    final lines = content.split('\n');
+    final lines = _cleanMathAndArtifacts(content).split('\n');
     final widgets = <Widget>[];
     final haloColor = AppColors.chatWallpaper(context);
     final labelColor = AppColors.label(context);
@@ -981,7 +1066,10 @@ class _FormattedAiContent extends StatelessWidget {
 
       // Main Heading (# or ##)
       if (trimmed.startsWith('## ') || trimmed.startsWith('# ')) {
-        final heading = trimmed.replaceFirst(RegExp(r'^#{1,2}\s+'), '');
+        final heading = trimmed
+            .replaceFirst(RegExp(r'^#{1,2}\s+'), '')
+            .replaceAll('**', '')
+            .trim();
         widgets.add(
           Padding(
             padding: const EdgeInsets.only(top: 6, bottom: 4),
@@ -1000,9 +1088,12 @@ class _FormattedAiContent extends StatelessWidget {
         continue;
       }
 
-      // Subheading (### or ####)
-      if (trimmed.startsWith('### ') || trimmed.startsWith('#### ')) {
-        final sub = trimmed.replaceFirst(RegExp(r'^#{3,4}\s+'), '');
+      // Subheading (### or #### or #####)
+      if (RegExp(r'^#{3,6}\s+').hasMatch(trimmed)) {
+        final sub = trimmed
+            .replaceFirst(RegExp(r'^#{3,6}\s+'), '')
+            .replaceAll('**', '')
+            .trim();
         widgets.add(
           Padding(
             padding: const EdgeInsets.only(top: 6, bottom: 3),
@@ -1127,7 +1218,11 @@ class _FormattedAiContent extends StatelessWidget {
 
     for (final match in tokenRegex.allMatches(line)) {
       if (match.start > lastEnd) {
-        spans.add(TextSpan(text: line.substring(lastEnd, match.start)));
+        spans.add(
+          TextSpan(
+            text: line.substring(lastEnd, match.start).replaceAll('*', ''),
+          ),
+        );
       }
       final raw = match.group(0)!;
       if (raw.startsWith('**')) {
@@ -1167,7 +1262,7 @@ class _FormattedAiContent extends StatelessWidget {
     // Fallback if unmatched ** remained
     if (lastEnd < line.length) {
       spans.add(
-        TextSpan(text: line.substring(lastEnd).replaceAll('**', '')),
+        TextSpan(text: line.substring(lastEnd).replaceAll('*', '')),
       );
     }
 

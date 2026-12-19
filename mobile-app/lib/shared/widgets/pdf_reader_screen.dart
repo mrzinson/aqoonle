@@ -62,6 +62,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
   List<AskAiTurn> _turns = const [];
   bool _isGeneratingAi = false;
   String? _aiErrorText;
+  int _autoCollapseToken = 0;
 
   static final RegExp _goToPageRegex = RegExp(r'\[\[GO_TO_PAGE:(\d+)\]\]');
 
@@ -344,12 +345,20 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
         .toList();
 
     _perimeterCtrl.repeat();
+    final isCroppedTurn = _visualCropActive && _croppedThumbnail != null;
     setState(() {
       _aiErrorText = null;
       _isGeneratingAi = true;
+      _visualCropActive = false;
+      _cropRect = null;
+      _croppedThumbnail = null;
       _turns = [
         ..._turns,
-        AskAiTurn(isUser: true, text: prompt, imageBytes: imageBytes),
+        AskAiTurn(
+          isUser: true,
+          text: prompt,
+          imageBytes: isCroppedTurn ? imageBytes : null,
+        ),
         const AskAiTurn(isUser: false, text: '', isStreaming: true),
       ];
     });
@@ -410,6 +419,9 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
 
       if (targetPage != null && targetPage >= 1 && targetPage <= _totalPages) {
         _controller.goToPage(pageNumber: targetPage);
+        if (mounted) {
+          setState(() => _autoCollapseToken++);
+        }
       }
     } on ApiFailure catch (e) {
       if (!mounted) return;
@@ -448,6 +460,10 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
 
     final viewerParams = PdfViewerParams(
       backgroundColor: AppColors.background(context),
+      scrollPhysics: const BouncingScrollPhysics(),
+      panAxis: PanAxis.free,
+      pageDropShadow: null,
+      margin: 8.0,
       onPageChanged: (pageNumber) {
         if (!mounted || pageNumber == null) return;
         setState(() {
@@ -559,17 +575,36 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                             onCropCommitted: _onCropCommitted,
                           ),
                         if (_isGeneratingAi)
-                          IgnorePointer(
-                            child: AnimatedBuilder(
-                              animation: _perimeterCtrl,
-                              builder: (context, _) {
-                                return CustomPaint(
-                                  painter: _PerimeterReadingPainter(
-                                    progress: _perimeterCtrl.value,
-                                    accent: accent,
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  BackdropFilter(
+                                    filter: ui.ImageFilter.blur(
+                                      sigmaX: 5.5,
+                                      sigmaY: 5.5,
+                                    ),
+                                    child: Container(
+                                      color: (AppColors.isDark(context)
+                                              ? CupertinoColors.black
+                                              : CupertinoColors.white)
+                                          .withValues(alpha: 0.14),
+                                    ),
                                   ),
-                                );
-                              },
+                                  AnimatedBuilder(
+                                    animation: _perimeterCtrl,
+                                    builder: (context, _) {
+                                      return CustomPaint(
+                                        painter: _PerimeterReadingPainter(
+                                          progress: _perimeterCtrl.value,
+                                          accent: accent,
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                       ],
@@ -692,6 +727,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                 isVisualCropActive: _visualCropActive,
                 currentPage: _currentPage,
                 totalPages: _totalPages,
+                autoCollapseToken: _autoCollapseToken,
                 turns: _turns,
                 isGenerating: _isGeneratingAi,
                 errorText: _aiErrorText,
@@ -707,7 +743,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
   }
 }
 
-/// Refined sweeping accent border around the PDF page while Ask Aqoonle
+/// Multi-color AI glowing border around the PDF page while Ask Aqoonle
 /// is actively reading and analyzing the page.
 class _PerimeterReadingPainter extends CustomPainter {
   final double progress;
@@ -719,26 +755,33 @@ class _PerimeterReadingPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
     final rrect = RRect.fromRectAndRadius(
-      rect.deflate(2.5),
-      const Radius.circular(14),
+      rect.deflate(3.5),
+      const Radius.circular(16),
     );
     final sweep = SweepGradient(
       colors: [
-        accent.withValues(alpha: 0.0),
-        accent.withValues(alpha: 0.45),
-        accent.withValues(alpha: 0.95),
-        accent.withValues(alpha: 0.0),
+        accent,
+        const Color(0xFFEC4899),
+        const Color(0xFF8B5CF6),
+        const Color(0xFF06B6D4),
+        accent,
       ],
-      stops: const [0.0, 0.25, 0.45, 0.70],
+      stops: const [0.0, 0.25, 0.50, 0.75, 1.0],
       transform: GradientRotation(progress * math.pi * 2),
     );
 
-    final paint = Paint()
+    final glowPaint = Paint()
       ..shader = sweep.createShader(rect)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.0;
+      ..strokeWidth = 10.0
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12);
+    canvas.drawRRect(rrect, glowPaint);
 
-    canvas.drawRRect(rrect, paint);
+    final crispPaint = Paint()
+      ..shader = sweep.createShader(rect)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4.0;
+    canvas.drawRRect(rrect, crispPaint);
   }
 
   @override

@@ -92,6 +92,9 @@ class CatalogApiService {
   CatalogApiService._();
   static final CatalogApiService instance = CatalogApiService._();
 
+  final Map<String, List<CatalogBook>> _booksCache = {};
+  final Map<String, List<CatalogExam>> _examsCache = {};
+
   Dio get _dio => Dio(
         BaseOptions(
           baseUrl: AuthApiService.baseUrl,
@@ -112,22 +115,39 @@ class CatalogApiService {
     String? query,
   }) async {
     if (!AuthApiService.isConfigured) return const [];
-    final res = await _dio.get<List<dynamic>>(
-      '/v1/books',
-      queryParameters: {
-        if (curriculum != null && curriculum.isNotEmpty)
-          'curriculum': curriculum,
-        if (grade != null) 'grade': grade,
-        if (subject != null && subject.isNotEmpty && subject != 'All')
-          'subject': subject,
-        if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
-      },
-    );
-    final raw = res.data ?? const [];
-    return raw
-        .whereType<Map<String, dynamic>>()
-        .map(CatalogBook.fromJson)
-        .toList();
+    final cacheKey =
+        '${curriculum ?? ''}|${grade ?? ''}|${subject ?? ''}|${query?.trim() ?? ''}';
+    Object? lastError;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        final res = await _dio.get<List<dynamic>>(
+          '/v1/books',
+          queryParameters: {
+            if (curriculum != null && curriculum.isNotEmpty)
+              'curriculum': curriculum,
+            if (grade != null) 'grade': grade,
+            if (subject != null && subject.isNotEmpty && subject != 'All')
+              'subject': subject,
+            if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
+          },
+        );
+        final raw = res.data ?? const [];
+        final list = raw
+            .whereType<Map<String, dynamic>>()
+            .map(CatalogBook.fromJson)
+            .toList();
+        _booksCache[cacheKey] = list;
+        return list;
+      } catch (e) {
+        lastError = e;
+        if (attempt == 0) {
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+        }
+      }
+    }
+    final cached = _booksCache[cacheKey];
+    if (cached != null && cached.isNotEmpty) return cached;
+    throw lastError!;
   }
 
   Future<List<CatalogExam>> fetchExams({
@@ -137,22 +157,39 @@ class CatalogApiService {
     String? subject,
   }) async {
     if (!AuthApiService.isConfigured) return const [];
-    final res = await _dio.get<List<dynamic>>(
-      '/v1/exams',
-      queryParameters: {
-        if (curriculum != null && curriculum.isNotEmpty)
-          'curriculum': curriculum,
-        if (year != null) 'year': year,
-        if (grade != null) 'grade': grade,
-        if (subject != null && subject.isNotEmpty && subject != 'All')
-          'subject': subject,
-      },
-    );
-    final raw = res.data ?? const [];
-    return raw
-        .whereType<Map<String, dynamic>>()
-        .map(CatalogExam.fromJson)
-        .toList();
+    final cacheKey =
+        '${curriculum ?? ''}|${year ?? ''}|${grade ?? ''}|${subject ?? ''}';
+    Object? lastError;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        final res = await _dio.get<List<dynamic>>(
+          '/v1/exams',
+          queryParameters: {
+            if (curriculum != null && curriculum.isNotEmpty)
+              'curriculum': curriculum,
+            if (year != null) 'year': year,
+            if (grade != null) 'grade': grade,
+            if (subject != null && subject.isNotEmpty && subject != 'All')
+              'subject': subject,
+          },
+        );
+        final raw = res.data ?? const [];
+        final list = raw
+            .whereType<Map<String, dynamic>>()
+            .map(CatalogExam.fromJson)
+            .toList();
+        _examsCache[cacheKey] = list;
+        return list;
+      } catch (e) {
+        lastError = e;
+        if (attempt == 0) {
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+        }
+      }
+    }
+    final cached = _examsCache[cacheKey];
+    if (cached != null && cached.isNotEmpty) return cached;
+    throw lastError!;
   }
 
   Future<String?> getLocalPdfPath(String cacheKey) async {
