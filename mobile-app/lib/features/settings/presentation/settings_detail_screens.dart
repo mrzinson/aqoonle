@@ -22,6 +22,7 @@ import '../../billing/presentation/billing_provider.dart';
 import '../../billing/presentation/widgets/mastercard_plan_card.dart';
 import '../../billing/presentation/widgets/payment_checkout_sheet.dart';
 import '../../chat/data/chat_api_service.dart';
+import 'legal_documents.dart';
 
 /// Shared scaffold wrapper for Settings sub-pages using Aqoonle's floating iOS header.
 class _SettingsSubScaffold extends StatelessWidget {
@@ -1055,27 +1056,16 @@ class TermsOfUseScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _SettingsSubScaffold(
+    return const _SettingsSubScaffold(
       title: 'Terms of Use',
       children: [
-        IosCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Aqoonle Terms of Use',
-                  style: AppTypography.headline(context)),
-              const SizedBox(height: AppSpacing.s8),
-              Text(
-                'Aqoonle provides curriculum-aligned textbook reading, national exam practice, and AI-assisted study explanations for Somali students. Content is intended strictly for educational study support.',
-                style: AppTypography.body(context),
-              ),
-              const SizedBox(height: AppSpacing.s12),
-              Text(
-                'Students must use the platform responsibly and verify examination answers against official ministry guidelines.',
-                style: AppTypography.subhead(context),
-              ),
-            ],
-          ),
+        BilingualLegalDocumentView(
+          enTitle: 'Aqoonle Terms of Use',
+          soTitle: 'Shuruudaha Isticmaalka Aqoonle',
+          enEffectiveDate: 'Effective date: December 20, 2026',
+          soEffectiveDate: 'Taariikhda dhaqan-galka: December 20, 2026',
+          enSections: termsOfUseEn,
+          soSections: termsOfUseSo,
         ),
       ],
     );
@@ -1087,27 +1077,16 @@ class PrivacyPolicyScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _SettingsSubScaffold(
+    return const _SettingsSubScaffold(
       title: 'Privacy Policy',
       children: [
-        IosCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Aqoonle Privacy Policy',
-                  style: AppTypography.headline(context)),
-              const SizedBox(height: AppSpacing.s8),
-              Text(
-                'We collect only the information required to personalize your curriculum, grade level, and study history. Your phone number or email is used solely for authentication.',
-                style: AppTypography.body(context),
-              ),
-              const SizedBox(height: AppSpacing.s12),
-              Text(
-                'You can clear your chat history or permanently delete your account at any time from Settings → History & Data.',
-                style: AppTypography.subhead(context),
-              ),
-            ],
-          ),
+        BilingualLegalDocumentView(
+          enTitle: 'Aqoonle Privacy Policy',
+          soTitle: 'Siyaasadda Asturnaanta Aqoonle',
+          enEffectiveDate: 'Effective date: December 20, 2026',
+          soEffectiveDate: 'Taariikhda dhaqan-galka: December 20, 2026',
+          enSections: privacyPolicyEn,
+          soSections: privacyPolicySo,
         ),
       ],
     );
