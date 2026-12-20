@@ -168,7 +168,7 @@ void main() {
     );
 
     // Enter age only -> still disabled until Terms checkbox is checked
-    await tester.enterText(find.byType(CupertinoTextField), '17');
+    await tester.enterText(find.byType(CupertinoTextField), '18');
     await tester.pumpAndSettle();
     expect(
       tester.widget<IosPrimaryButton>(completeBtn).onPressed,

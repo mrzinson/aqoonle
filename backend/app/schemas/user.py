@@ -8,7 +8,7 @@ class UserBase(BaseModel):
     curriculum: str | None = Field(None, description="'somaliland' or 'somalia_federal'")
     state: str | None = Field(None, description="'puntland', 'banaadir', etc.")
     grade: int | None = Field(None, ge=1, le=12, description="Student grade 1 - 12")
-    age: int | None = Field(None, ge=5, le=99, description="Student age 5 - 99")
+    age: int | None = Field(None, ge=18, le=99, description="Student age 18 - 99")
     language: str = Field(default="en", description="Primary UI language: 'en' or 'so'")
 
 
@@ -17,7 +17,7 @@ class UserUpdate(BaseModel):
     curriculum: str | None = None
     state: str | None = None
     grade: int | None = Field(None, ge=1, le=12)
-    age: int | None = Field(None, ge=5, le=99)
+    age: int | None = Field(None, ge=18, le=99)
     language: str | None = None
 
 
@@ -25,7 +25,7 @@ class OnboardingCompleteRequest(BaseModel):
     curriculum: str = Field(..., pattern="^(somaliland|somalia_federal)$")
     state: str | None = Field(None, max_length=50)
     grade: int = Field(..., ge=1, le=12)
-    age: int = Field(..., ge=5, le=99)
+    age: int = Field(..., ge=18, le=99)
     accepted_terms: bool = Field(..., description="Must be true to complete onboarding")
 
 

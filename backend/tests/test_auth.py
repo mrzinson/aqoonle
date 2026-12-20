@@ -125,7 +125,7 @@ class AuthApiTests(unittest.TestCase):
         )
         self.assertEqual(dup.status_code, 409)
 
-        # 2. Complete mandatory onboarding (Age + Terms)
+        # 2. Complete mandatory onboarding (Age 18+ + Terms)
         onb_bad = self.client.post(
             "/v1/auth/onboarding",
             headers={"Authorization": f"Bearer {token}"},
@@ -133,7 +133,7 @@ class AuthApiTests(unittest.TestCase):
                 "curriculum": "somaliland",
                 "grade": 12,
                 "age": 17,
-                "accepted_terms": False,
+                "accepted_terms": True,
             },
         )
         self.assertEqual(onb_bad.status_code, 422)
@@ -144,12 +144,12 @@ class AuthApiTests(unittest.TestCase):
             json={
                 "curriculum": "somaliland",
                 "grade": 12,
-                "age": 17,
+                "age": 18,
                 "accepted_terms": True,
             },
         )
         self.assertEqual(onb_ok.status_code, 200)
-        self.assertEqual(onb_ok.json()["age"], 17)
+        self.assertEqual(onb_ok.json()["age"], 18)
         self.assertTrue(onb_ok.json()["accepted_terms"])
 
         # 3. Phone login

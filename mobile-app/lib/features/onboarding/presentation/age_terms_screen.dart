@@ -52,16 +52,16 @@ class _AgeTermsScreenState extends ConsumerState<AgeTermsScreen> {
 
   bool get _isValidAge {
     final age = _parsedAge;
-    return age != null && age >= 5 && age <= 99;
+    return age != null && age >= 18 && age <= 99;
   }
 
   bool get _canComplete => _isValidAge && _acceptedTerms;
 
   Future<void> _handleFinish() async {
     final age = _parsedAge;
-    if (age == null || age < 5 || age > 99) {
+    if (age == null || age < 18 || age > 99) {
       setState(() {
-        _errorText = 'Please enter a valid age between 5 and 99.';
+        _errorText = 'Aqoonle is for learners aged 18 and above (18–99).';
       });
       return;
     }
@@ -118,7 +118,6 @@ class _AgeTermsScreenState extends ConsumerState<AgeTermsScreen> {
   @override
   Widget build(BuildContext context) {
     final accent = AppColors.primary(context);
-    final age = _parsedAge;
 
     return CupertinoPageScaffold(
       backgroundColor: AppColors.background(context),
@@ -194,7 +193,7 @@ class _AgeTermsScreenState extends ConsumerState<AgeTermsScreen> {
                                   inputFormatters: [
                                     FilteringTextInputFormatter.digitsOnly,
                                   ],
-                                  placeholder: 'Enter your age (e.g. 17)',
+                                  placeholder: 'Enter your age (18+)',
                                   placeholderStyle: TextStyle(
                                     fontSize: 16,
                                     color: AppColors.tertiaryLabel(context),
@@ -227,22 +226,11 @@ class _AgeTermsScreenState extends ConsumerState<AgeTermsScreen> {
                               left: AppSpacing.s16,
                             ),
                             child: Text(
-                              'Enter an age between 5 and 99.',
+                              'You must be 18 or older to use Aqoonle.',
                               style: TextStyle(
                                 fontSize: 13,
                                 color: AppColors.destructive,
                               ),
-                            ),
-                          )
-                        else if (age != null && age < 13)
-                          Padding(
-                            padding: const EdgeInsets.only(
-                              top: AppSpacing.s8,
-                              left: AppSpacing.s16,
-                            ),
-                            child: Text(
-                              'Parental guidance is recommended for learners under 13.',
-                              style: AppTypography.footnote(context),
                             ),
                           ),
                         const SizedBox(height: AppSpacing.s24),
