@@ -348,4 +348,20 @@ class AuthApiService {
       throw ApiFailure(_extractError(e));
     }
   }
+
+  Future<void> deleteAccount() async {
+    final token = await getToken();
+    if (token == null || token.isEmpty) {
+      throw const ApiFailure('Fadlan marka hore gal akoonkaaga.');
+    }
+    try {
+      await _dio.delete<void>(
+        '/v1/auth/me',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      await clearToken();
+    } on DioException catch (e) {
+      throw ApiFailure(_extractError(e));
+    }
+  }
 }

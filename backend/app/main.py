@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.v1.billing import process_telegram_callback
 from app.api.v1.health import router as root_health_router
+from app.api.v1.legal import router as legal_router
 from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.db.session import async_session_factory
@@ -125,3 +126,5 @@ async def root():
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 # Also include /health directly on root for Render health checks
 app.include_router(root_health_router)
+# Include /privacy and /delete-account for Google Play Store & Apple App Store
+app.include_router(legal_router)

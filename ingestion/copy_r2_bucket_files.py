@@ -141,70 +141,77 @@ def main() -> None:
     skipped = 0
     failed = 0
 
-    with httpx.Client(timeout=90.0, follow_redirects=True) as client:
+    with httpx.Client(timeout=httpx.Timeout(180.0, connect=20.0), follow_redirects=True) as client:
         for idx, key in enumerate(keys, start=1):
+            print(f"[{idx}/{len(keys)}] Processing {key}...", flush=True)
             encoded_key = "/".join(urllib.parse.quote(p, safe="") for p in key.split("/"))
             dst_uri = f"/{dst_bucket}/{encoded_key}"
 
-            # Skip if already exists in destination bucket
-            head_headers = _sign_r2_request(
-                method="HEAD",
-                host=dst_host,
-                canonical_uri=dst_uri,
-                access_key=dst_ak,
-                secret_key=dst_sk,
-            )
-            head_resp = client.head(f"https://{dst_host}{dst_uri}", headers=head_headers)
-            if head_resp.status_code == 200:
-                skipped += 1
-                continue
-
-            # Download from source
-            if src_proxy:
-                quoted_key = urllib.parse.quote(key, safe="")
-                src_resp = client.get(f"{src_proxy}{quoted_key}")
-            elif src_public:
-                src_resp = client.get(f"{src_public}/{encoded_key}")
-            else:
-                src_uri = f"/{src_bucket}/{encoded_key}"
-                src_headers = _sign_r2_request(
-                    method="GET",
-                    host=src_host,
-                    canonical_uri=src_uri,
-                    access_key=src_ak,
-                    secret_key=src_sk,
+            try:
+                # Skip if already exists in destination bucket
+                head_headers = _sign_r2_request(
+                    method="HEAD",
+                    host=dst_host,
+                    canonical_uri=dst_uri,
+                    access_key=dst_ak,
+                    secret_key=dst_sk,
                 )
-                src_resp = client.get(f"https://{src_host}{src_uri}", headers=src_headers)
+                head_resp = client.head(f"https://{dst_host}{dst_uri}", headers=head_headers)
+                if head_resp.status_code == 200:
+                    skipped += 1
+                    continue
 
-            if src_resp.status_code != 200:
-                print(f"[{idx}/{len(keys)}] MISSING ({src_resp.status_code}): {key}")
+                # Download from source
+                if src_proxy:
+                    quoted_key = urllib.parse.quote(key, safe="")
+                    src_resp = client.get(f"{src_proxy}{quoted_key}")
+                elif src_public:
+                    src_resp = client.get(f"{src_public}/{encoded_key}")
+                else:
+                    src_uri = f"/{src_bucket}/{encoded_key}"
+                    src_headers = _sign_r2_request(
+                        method="GET",
+                        host=src_host,
+                        canonical_uri=src_uri,
+                        access_key=src_ak,
+                        secret_key=src_sk,
+                    )
+                    src_resp = client.get(f"https://{src_host}{src_uri}", headers=src_headers)
+
+                if src_resp.status_code != 200:
+                    print(f"[{idx}/{len(keys)}] MISSING ({src_resp.status_code}): {key}", flush=True)
+                    failed += 1
+                    continue
+
+                ct = src_resp.headers.get("content-type", "application/octet-stream")
+                put_headers = _sign_r2_request(
+                    method="PUT",
+                    host=dst_host,
+                    canonical_uri=dst_uri,
+                    access_key=dst_ak,
+                    secret_key=dst_sk,
+                    payload=src_resp.content,
+                )
+                put_headers["Content-Type"] = ct
+                put_resp = client.put(
+                    f"https://{dst_host}{dst_uri}",
+                    headers=put_headers,
+                    content=src_resp.content,
+                )
+                if put_resp.status_code in (200, 201):
+                    copied += 1
+                    print(f"[{idx}/{len(keys)}] Copied ({len(src_resp.content)} bytes)", flush=True)
+                else:
+                    print(
+                        f"[{idx}/{len(keys)}] PUT ERROR ({put_resp.status_code}): {put_resp.text[:160]}",
+                        flush=True,
+                    )
+                    failed += 1
+            except Exception as exc:
+                print(f"[{idx}/{len(keys)}] ERROR: {exc}", flush=True)
                 failed += 1
-                continue
 
-            ct = src_resp.headers.get("content-type", "application/octet-stream")
-            put_headers = _sign_r2_request(
-                method="PUT",
-                host=dst_host,
-                canonical_uri=dst_uri,
-                access_key=dst_ak,
-                secret_key=dst_sk,
-                payload=src_resp.content,
-            )
-            put_headers["Content-Type"] = ct
-            put_resp = client.put(
-                f"https://{dst_host}{dst_uri}",
-                headers=put_headers,
-                content=src_resp.content,
-            )
-            if put_resp.status_code in (200, 201):
-                copied += 1
-                if copied % 25 == 0 or copied == 1:
-                    print(f"[{idx}/{len(keys)}] Copied {copied} files...")
-            else:
-                print(f"[{idx}/{len(keys)}] PUT ERROR ({put_resp.status_code}): {key}")
-                failed += 1
-
-    print(f"Done! copied={copied}, skipped={skipped}, failed={failed}")
+    print(f"Done! copied={copied}, skipped={skipped}, failed={failed}", flush=True)
 
 
 if __name__ == "__main__":

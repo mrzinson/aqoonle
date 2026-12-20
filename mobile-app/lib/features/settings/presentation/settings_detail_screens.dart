@@ -895,10 +895,35 @@ class HistoryDataScreen extends ConsumerWidget {
                       CupertinoDialogAction(
                         isDestructiveAction: true,
                         child: const Text('Delete Account'),
-                        onPressed: () {
+                        onPressed: () async {
                           Navigator.of(ctx).pop();
-                          notifier.logout();
-                          context.go(AppRoutes.login);
+                          try {
+                            if (AuthApiService.isConfigured) {
+                              await AuthApiService.instance.deleteAccount();
+                            }
+                            await ref
+                                .read(billingProvider.notifier)
+                                .resetOnLogout();
+                            notifier.logout();
+                            if (context.mounted) {
+                              context.go(AppRoutes.login);
+                            }
+                          } on ApiFailure catch (e) {
+                            if (!context.mounted) return;
+                            showCupertinoDialog<void>(
+                              context: context,
+                              builder: (errCtx) => CupertinoAlertDialog(
+                                title: const Text('Could Not Delete Account'),
+                                content: Text(e.message),
+                                actions: [
+                                  CupertinoDialogAction(
+                                    onPressed: () => Navigator.of(errCtx).pop(),
+                                    child: const Text('OK'),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }
                         },
                       ),
                     ],
