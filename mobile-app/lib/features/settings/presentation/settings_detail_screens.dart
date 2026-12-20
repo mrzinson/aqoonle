@@ -1140,8 +1140,8 @@ class AboutAqoonleScreen extends StatelessWidget {
           header: 'APP INFO',
           children: [
             _StaticInfoRow(
-                label: 'Support Email', value: 'support@aqoonle.com'),
-            _StaticInfoRow(label: 'Build', value: '1.0.0 (MVP)'),
+                label: 'Support Email', value: 'aqoonlea@gmail.com'),
+            _StaticInfoRow(label: 'Build', value: '1.0.0 (1)'),
           ],
         ),
       ],
