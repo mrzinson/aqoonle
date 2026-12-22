@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,84 @@ def load_tutor_prompt() -> str:
     if _PROMPT_PATH.exists():
         return _PROMPT_PATH.read_text(encoding="utf-8")
     return "You are Aqoonle AI, a helpful study companion for Somali students."
+
+
+_SOMALI_MARKERS = {
+    "waa",
+    "maxay",
+    "maxaa",
+    "sidee",
+    "sida",
+    "halkee",
+    "goorma",
+    "igu",
+    "iga",
+    "iisheeg",
+    "sheeg",
+    "sharax",
+    "sharaxaad",
+    "cutubka",
+    "su'aasha",
+    "suaasha",
+    "bogga",
+    "maaha",
+    "maahee",
+    "sax",
+    "khalad",
+    "mahadsanid",
+    "haye",
+    "sxb",
+    "waxaa",
+    "waxa",
+    "ayaa",
+    "lagu",
+    "loogu",
+    "yahay",
+    "tahay",
+    "fadlan",
+    "soo",
+    "iyo",
+    "hadaba",
+    "haddii",
+    "marka",
+    "sababta",
+    "xalli",
+    "hubi",
+    "qor",
+    "buugga",
+    "imtixaanka",
+}
+
+
+def _detect_reply_language(message: str) -> str | None:
+    text = message.strip()
+    if not text:
+        return None
+    # Strip Ask Aqoonle context header if present
+    if text.startswith("[Book/Exam:") and "\n" in text:
+        text = text.split("\n", 1)[1].strip()
+    if not text:
+        return None
+
+    low = text.lower()
+    if any(p in low for p in ("in somali", "af-soomaali", "af somali", "ku sharax soomaali")):
+        return "Somali"
+    if any(p in low for p in ("in english", "ku sharax english", "ingiriisi")):
+        return "English"
+    if any(p in low for p in ("in arabic", "بالعربية", "carabi")):
+        return "Arabic"
+
+    arabic_chars = len(re.findall(r"[\u0600-\u06FF]", text))
+    latin_chars = len(re.findall(r"[A-Za-z]", text))
+    if arabic_chars > latin_chars and arabic_chars >= 3:
+        return "Arabic"
+
+    words = set(re.findall(r"[a-z']+", low))
+    if words & _SOMALI_MARKERS:
+        return "Somali"
+    if latin_chars >= 3:
+        return "English"
+    return None
 
 
 def build_system_instruction(
@@ -114,6 +193,17 @@ async def stream_gemini_chat(
     if prompt_text:
         user_parts.append({"text": prompt_text})
 
+    detected_lang = _detect_reply_language(message)
+    effective_system = system_instruction
+    if detected_lang:
+        effective_system = (
+            f"{system_instruction}\n\n"
+            f"## MANDATORY OUTPUT LANGUAGE\n"
+            f"The student's message is in **{detected_lang}**. "
+            f"You MUST write your ENTIRE response (greetings, headings, explanation, and follow-up table) "
+            f"100% in **{detected_lang}** ONLY. Do NOT mix in any other language unless translating a specific word."
+        )
+
     contents.append({"role": "user", "parts": user_parts})
 
     has_images = bool(user_parts and any("inline_data" in p for p in user_parts))
@@ -136,7 +226,7 @@ async def stream_gemini_chat(
                     "thinkingBudget": 1024 if has_images else 128,
                 }
             payload: dict[str, Any] = {
-                "system_instruction": {"parts": [{"text": system_instruction}]},
+                "system_instruction": {"parts": [{"text": effective_system}]},
                 "contents": contents,
                 "generationConfig": gen_config,
             }

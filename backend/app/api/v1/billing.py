@@ -4,6 +4,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlalchemy import desc, select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.auth import get_current_user
@@ -108,7 +109,12 @@ async def submit_manual_payment(
         status="pending",
     )
     db.add(payment)
-    await db.commit()
+    try:
+        await db.commit()
+    except OperationalError:
+        await db.rollback()
+        db.add(payment)
+        await db.commit()
     await db.refresh(payment)
 
     tg_msg_id = await send_payment_approval_message(

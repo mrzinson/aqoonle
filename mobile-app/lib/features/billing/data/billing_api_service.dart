@@ -222,22 +222,33 @@ class BillingApiService {
       throw const ApiFailure('Fadlan marka hore gal akoonkaaga.');
     }
     final dio = _buildDio(token);
-    try {
-      final res = await dio.post<Map<String, dynamic>>(
-        '/v1/billing/payments',
-        data: {
-          'plan': plan,
-          'provider': provider,
-          'currency': currency,
-          'sender_phone': senderPhone.trim(),
-        },
-      );
-      return PaymentRequestModel.fromJson(res.data ?? const {});
-    } on DioException catch (e) {
-      final detail = e.response?.data is Map<String, dynamic>
-          ? (e.response!.data['detail'] as String?)
-          : null;
-      throw ApiFailure(detail ?? 'Dalabka lama diri karin. Dib iskugu day.');
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        final res = await dio.post<Map<String, dynamic>>(
+          '/v1/billing/payments',
+          data: {
+            'plan': plan,
+            'provider': provider,
+            'currency': currency,
+            'sender_phone': senderPhone.trim(),
+          },
+        );
+        return PaymentRequestModel.fromJson(res.data ?? const {});
+      } on DioException catch (e) {
+        final status = e.response?.statusCode ?? 0;
+        if (attempt == 0 && (status >= 500 || status == 0)) {
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+          continue;
+        }
+        final data = e.response?.data;
+        final msg = data is Map<String, dynamic>
+            ? ((data['detail'] as String?) ?? (data['message'] as String?))
+            : null;
+        throw ApiFailure(
+          msg ?? 'Dalabka lama diri karin (HTTP $status). Dib iskugu day.',
+        );
+      }
     }
+    throw const ApiFailure('Dalabka lama diri karin. Dib iskugu day.');
   }
 }

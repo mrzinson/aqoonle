@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -48,6 +49,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Timer? _revealTimer;
   Timer? _busyCountdownTimer;
   int _busySecondsLeft = 0;
+  bool _autoScrollEnabled = true;
+  bool _showScrollToBottom = false;
 
   @override
   void initState() {
@@ -74,7 +77,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   void _onScroll() {
     if (!_scrollController.hasClients) return;
-    if (_scrollController.position.pixels <= 60 &&
+    final pos = _scrollController.position;
+    final distFromBottom = pos.maxScrollExtent - pos.pixels;
+    final shouldShow = distFromBottom > 90 && _messages.isNotEmpty;
+    if (shouldShow != _showScrollToBottom && mounted) {
+      setState(() => _showScrollToBottom = shouldShow);
+    }
+    if (distFromBottom <= 24 && !_autoScrollEnabled) {
+      _autoScrollEnabled = true;
+    }
+    if (pos.pixels <= 60 &&
         _hasMoreOlder &&
         !_isLoadingOlder &&
         !_isLoadingThread &&
@@ -110,7 +122,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ..clear()
           ..addAll(cached.messages);
       });
-      _scrollToBottom();
+      _scrollToBottom(force: true);
       return;
     }
 
@@ -140,7 +152,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ..clear()
         ..addAll(page.messages);
     });
-    _scrollToBottom();
+    _scrollToBottom(force: true);
   }
 
   Future<void> _loadOlderMessages() async {
@@ -189,12 +201,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     return w.clamp(280.0, 336.0);
   }
 
-  void _scrollToBottom() {
+  void _scrollToBottom({bool force = false}) {
+    if (force) {
+      _autoScrollEnabled = true;
+      if (_showScrollToBottom && mounted) {
+        setState(() => _showScrollToBottom = false);
+      }
+    } else if (!_autoScrollEnabled) {
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scrollController.hasClients) return;
+      if (!force && !_autoScrollEnabled) return;
       _scrollController.animateTo(
         _scrollController.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 280),
+        duration: const Duration(milliseconds: 220),
         curve: Curves.easeOut,
       );
     });
@@ -287,7 +308,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         );
       }
     });
-    _scrollToBottom();
+    _scrollToBottom(force: true);
 
     if (!AuthApiService.isConfigured) {
       setState(() {
@@ -317,7 +338,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         }
         _isGenerating = false;
       });
-      _scrollToBottom();
+      _scrollToBottom(force: true);
       return;
     }
 
@@ -660,81 +681,91 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                           strings: strings,
                           onPromptTap: _handleSendMessage,
                         )
-                      : ListView.builder(
-                          controller: _scrollController,
-                          padding: EdgeInsets.fromLTRB(
-                            AppSpacing.s16,
-                            topPadding,
-                            AppSpacing.s16,
-                            104,
-                          ),
-                          itemCount:
-                              _messages.length + (_isLoadingOlder ? 1 : 0),
-                          itemBuilder: (context, index) {
-                            if (_isLoadingOlder && index == 0) {
-                              return Padding(
-                                padding: const EdgeInsets.only(
-                                    bottom: AppSpacing.s12),
-                                child: Center(
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 6,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.glassFill(context),
-                                      borderRadius: BorderRadius.circular(
-                                          AppSpacing.radiusPill),
-                                      border: Border.all(
-                                        color: AppColors.glassBorder(context),
-                                        width: 0.6,
+                      : NotificationListener<UserScrollNotification>(
+                          onNotification: (notification) {
+                            if (notification.direction ==
+                                ScrollDirection.forward) {
+                              _autoScrollEnabled = false;
+                            }
+                            return false;
+                          },
+                          child: ListView.builder(
+                            controller: _scrollController,
+                            padding: EdgeInsets.fromLTRB(
+                              AppSpacing.s16,
+                              topPadding,
+                              AppSpacing.s16,
+                              104,
+                            ),
+                            itemCount:
+                                _messages.length + (_isLoadingOlder ? 1 : 0),
+                            itemBuilder: (context, index) {
+                              if (_isLoadingOlder && index == 0) {
+                                return Padding(
+                                  padding: const EdgeInsets.only(
+                                      bottom: AppSpacing.s12),
+                                  child: Center(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 6,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.glassFill(context),
+                                        borderRadius: BorderRadius.circular(
+                                            AppSpacing.radiusPill),
+                                        border: Border.all(
+                                          color: AppColors.glassBorder(context),
+                                          width: 0.6,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const CupertinoActivityIndicator(
+                                              radius: 7),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            'Soo dejinaya fariimihii hore...',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: AppColors.secondaryLabel(
+                                                  context),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const CupertinoActivityIndicator(
-                                            radius: 7),
-                                        const SizedBox(width: 8),
-                                        Text(
-                                          'Soo dejinaya fariimihii hore...',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: AppColors.secondaryLabel(
-                                                context),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
                                   ),
-                                ),
+                                );
+                              }
+                              final msgIdx =
+                                  _isLoadingOlder ? index - 1 : index;
+                              final msg = _messages[msgIdx];
+                              return ChatMessageItem(
+                                message: msg,
+                                onSourceTap: _handleSourceTap,
+                                onOpenPreferences: _openToggleSheet,
+                                onQuickReply: (prompt) {
+                                  if (!_isGenerating) {
+                                    _handleSendMessage(prompt);
+                                  }
+                                },
+                                onResend: msg.isUser &&
+                                        (msg.sendStatus ==
+                                                MessageSendStatus
+                                                    .failedNoInternet ||
+                                            msg.sendStatus ==
+                                                MessageSendStatus.failedError)
+                                    ? () => _handleSendMessage(
+                                          msg.content,
+                                          images: msg.images,
+                                          resendMessageId: msg.id,
+                                        )
+                                    : null,
                               );
-                            }
-                            final msgIdx = _isLoadingOlder ? index - 1 : index;
-                            final msg = _messages[msgIdx];
-                            return ChatMessageItem(
-                              message: msg,
-                              onSourceTap: _handleSourceTap,
-                              onOpenPreferences: _openToggleSheet,
-                              onQuickReply: (prompt) {
-                                if (!_isGenerating) {
-                                  _handleSendMessage(prompt);
-                                }
-                              },
-                              onResend: msg.isUser &&
-                                      (msg.sendStatus ==
-                                              MessageSendStatus
-                                                  .failedNoInternet ||
-                                          msg.sendStatus ==
-                                              MessageSendStatus.failedError)
-                                  ? () => _handleSendMessage(
-                                        msg.content,
-                                        images: msg.images,
-                                        resendMessageId: msg.id,
-                                      )
-                                  : null,
-                            );
-                          },
+                            },
+                          ),
                         ),
             ),
 
@@ -778,7 +809,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               ),
             ),
 
-            // Floating Pill Input Bar at Bottom (+ Free Trial busy countdown banner)
+            // Floating Pill Input Bar at Bottom (+ Scroll-to-bottom & Free Trial busy banner)
             Positioned(
               left: 0,
               right: 0,
@@ -786,6 +817,46 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (_showScrollToBottom && _messages.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: GestureDetector(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          _scrollToBottom(force: true);
+                        },
+                        child: ClipOval(
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                            child: Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: AppColors.glassFill(context),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: AppColors.glassBorder(context),
+                                  width: 0.7,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: CupertinoColors.black
+                                        .withValues(alpha: 0.14),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ],
+                              ),
+                              child: Icon(
+                                CupertinoIcons.arrow_down,
+                                size: 17,
+                                color: AppColors.label(context),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   if (_busySecondsLeft > 0)
                     Container(
                       margin: const EdgeInsets.symmetric(
