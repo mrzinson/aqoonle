@@ -25,6 +25,7 @@ if settings.database_url_async:
         pool_recycle=settings.DB_POOL_RECYCLE,
         pool_timeout=settings.DB_POOL_TIMEOUT,
         pool_pre_ping=True,
+        pool_use_lifo=True,
         connect_args={"connect_timeout": 10},
         echo=settings.DEBUG,
     )

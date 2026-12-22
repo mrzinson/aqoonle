@@ -204,7 +204,15 @@ async def stream_gemini_chat(
                                         yield text
                             except (ValueError, KeyError, IndexError, TypeError):
                                 continue
-                        return
+                        if emitted_any:
+                            return
+                        if has_next_model:
+                            logger.warning(
+                                "Model %s returned 200 with empty stream; falling back to next model.",
+                                active_model,
+                            )
+                            break
+                        raise RuntimeError(f"Model {active_model} returned an empty response.")
             except httpx.HTTPError as exc:
                 if has_next_model and not emitted_any:
                     logger.warning(

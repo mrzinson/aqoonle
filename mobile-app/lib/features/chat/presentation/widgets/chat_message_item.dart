@@ -112,13 +112,14 @@ class _ChatMessageItemState extends State<ChatMessageItem> {
     );
   }
 
-  /// Compact half-rounded user message bubble + Sending / No-internet / Resend status.
+  /// Clean user message: standalone natural-aspect images (no frame) + text bubble below.
   Widget _buildUserBubble(BuildContext context) {
     final images = widget.message.images;
     final hasText = widget.message.content.isNotEmpty;
     final hasImages = images.isNotEmpty;
-    final outerRadius = hasImages ? 16.0 : 14.0;
     final status = widget.message.sendStatus;
+    final bottomMargin =
+        status == MessageSendStatus.sent ? AppSpacing.s12 : AppSpacing.s4;
 
     return Align(
       alignment: AlignmentDirectional.centerEnd,
@@ -126,71 +127,49 @@ class _ChatMessageItemState extends State<ChatMessageItem> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Container(
-            constraints: BoxConstraints(
-              maxWidth:
-                  MediaQuery.of(context).size.width * (hasImages ? 0.76 : 0.78),
+          if (hasImages)
+            Padding(
+              padding: EdgeInsets.only(
+                top: AppSpacing.s4,
+                bottom: hasText ? AppSpacing.s8 : bottomMargin,
+                left: 44,
+              ),
+              child: _buildUserImageStrip(context, images),
             ),
-            margin: EdgeInsets.only(
-              top: AppSpacing.s4,
-              bottom: status == MessageSendStatus.sent
-                  ? AppSpacing.s12
-                  : AppSpacing.s4,
-              left: 56,
-            ),
-            padding: hasImages
-                ? const EdgeInsets.all(1.5)
-                : const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.s12,
-                    vertical: 8,
+          if (hasText)
+            Container(
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.of(context).size.width * 0.78,
+              ),
+              margin: EdgeInsets.only(
+                top: hasImages ? 0 : AppSpacing.s4,
+                bottom: bottomMargin,
+                left: 56,
+              ),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.s12,
+                vertical: 8,
+              ),
+              decoration: BoxDecoration(
+                color: AppColors.primary(context),
+                borderRadius: BorderRadius.circular(14.0),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.primary(context).withValues(alpha: 0.16),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
                   ),
-            decoration: BoxDecoration(
-              color: AppColors.primary(context),
-              borderRadius: BorderRadius.circular(outerRadius),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.primary(context).withValues(alpha: 0.16),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
+                ],
+              ),
+              child: Text(
+                widget.message.content,
+                style: const TextStyle(
+                  fontSize: 15,
+                  height: 1.35,
+                  color: CupertinoColors.white,
                 ),
-              ],
+              ),
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                if (hasImages)
-                  ClipRRect(
-                    borderRadius: BorderRadius.vertical(
-                      top: const Radius.circular(14.5),
-                      bottom: Radius.circular(hasText ? 4.0 : 14.5),
-                    ),
-                    child: _buildTelegramMosaic(context, images),
-                  ),
-                if (hasImages && hasText)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
-                    child: Text(
-                      widget.message.content,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        height: 1.35,
-                        color: CupertinoColors.white,
-                      ),
-                    ),
-                  ),
-                if (!hasImages && hasText)
-                  Text(
-                    widget.message.content,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      height: 1.35,
-                      color: CupertinoColors.white,
-                    ),
-                  ),
-              ],
-            ),
-          ),
           if (status == MessageSendStatus.sending)
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.s8, right: 4),
@@ -283,6 +262,61 @@ class _ChatMessageItemState extends State<ChatMessageItem> {
               ),
             ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildUserImageStrip(BuildContext context, List<Uint8List> images) {
+    if (images.length == 1) {
+      return GestureDetector(
+        onTap: () => _openImageLightbox(context, images.first),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: 196,
+              maxHeight: 196,
+            ),
+            child: Image.memory(
+              images.first,
+              fit: BoxFit.contain,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: MediaQuery.of(context).size.width - 56,
+        maxHeight: 148,
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var idx = 0; idx < images.length; idx++) ...[
+              if (idx > 0) const SizedBox(width: 8),
+              GestureDetector(
+                onTap: () => _openImageLightbox(context, images[idx]),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: 185,
+                      maxHeight: 144,
+                    ),
+                    child: Image.memory(
+                      images[idx],
+                      fit: BoxFit.contain,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

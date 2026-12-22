@@ -3,10 +3,13 @@ import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/l10n/app_strings.dart';
+import '../../../../core/router/app_router.dart';
 import '../../../../core/storage/session_provider.dart';
+import '../../../billing/presentation/billing_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -89,6 +92,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
 
   Future<void> _openAttachmentOverflow() async {
     HapticFeedback.selectionClick();
+    final canUseImages = ref.read(billingProvider).canUseImages;
     final bottomOffset = MediaQuery.of(context).padding.bottom +
         (_attachedImages.isNotEmpty ? 156 : 74);
 
@@ -111,6 +115,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
                 child: _AttachmentOverflowCard(
                   count: _attachedImages.length,
                   maxCount: _maxImages,
+                  isLocked: !canUseImages,
                   onSelectCamera: () =>
                       Navigator.of(dialogContext).pop('camera'),
                   onSelectPhotos: () =>
@@ -139,6 +144,10 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
     );
 
     if (!mounted || choice == null) return;
+    if (!canUseImages) {
+      _showImagesLockedDialog();
+      return;
+    }
     if (_attachedImages.length >= _maxImages) {
       _showLimitReachedAlert();
       return;
@@ -215,6 +224,32 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
     } finally {
       if (mounted) setState(() => _isPicking = false);
     }
+  }
+
+  void _showImagesLockedDialog() {
+    showCupertinoDialog<void>(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: const Text('Dirista Sawirrada'),
+        content: const Text(
+          'Qorshaha bilaashka ah waxaa loogu talagalay su’aalaha qoraalka ah. Dirista sawirradu waxay kuu furmaan marka aad furato qorshaha Starter (\$0.50) ama kuwa ka sarreeya.',
+        ),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Haye'),
+          ),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              context.push(AppRoutes.billing);
+            },
+            child: const Text('Fur Qorshe'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _showLimitReachedAlert() {
@@ -440,12 +475,14 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
 class _AttachmentOverflowCard extends StatelessWidget {
   final int count;
   final int maxCount;
+  final bool isLocked;
   final VoidCallback onSelectCamera;
   final VoidCallback onSelectPhotos;
 
   const _AttachmentOverflowCard({
     required this.count,
     required this.maxCount,
+    this.isLocked = false,
     required this.onSelectCamera,
     required this.onSelectPhotos,
   });
@@ -484,14 +521,18 @@ class _AttachmentOverflowCard extends StatelessWidget {
                 _AttachmentSourceBox(
                   icon: CupertinoIcons.camera_fill,
                   label: 'Camera',
-                  subtitle: 'Take photo',
+                  subtitle: isLocked ? 'Starter+' : 'Take photo',
+                  isLocked: isLocked,
                   onTap: onSelectCamera,
                 ),
                 const SizedBox(width: 10),
                 _AttachmentSourceBox(
                   icon: CupertinoIcons.photo_on_rectangle,
                   label: 'Photos',
-                  subtitle: count > 0 ? '$count/$maxCount' : 'Up to $maxCount',
+                  subtitle: isLocked
+                      ? 'Starter+'
+                      : (count > 0 ? '$count/$maxCount' : 'Up to $maxCount'),
+                  isLocked: isLocked,
                   onTap: onSelectPhotos,
                 ),
               ],
@@ -507,12 +548,14 @@ class _AttachmentSourceBox extends StatefulWidget {
   final IconData icon;
   final String label;
   final String? subtitle;
+  final bool isLocked;
   final VoidCallback onTap;
 
   const _AttachmentSourceBox({
     required this.icon,
     required this.label,
     this.subtitle,
+    this.isLocked = false,
     required this.onTap,
   });
 
@@ -556,18 +599,41 @@ class _AttachmentSourceBoxState extends State<_AttachmentSourceBox> {
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.14),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  widget.icon,
-                  size: 19,
-                  color: accent,
-                ),
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.14),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      widget.icon,
+                      size: 19,
+                      color: accent,
+                    ),
+                  ),
+                  if (widget.isLocked)
+                    Positioned(
+                      right: -4,
+                      bottom: -2,
+                      child: Container(
+                        width: 18,
+                        height: 18,
+                        decoration: BoxDecoration(
+                          color: accent,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          CupertinoIcons.lock_fill,
+                          size: 10,
+                          color: CupertinoColors.white,
+                        ),
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(height: 8),
               Text(

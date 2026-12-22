@@ -46,8 +46,20 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 _signup_limiter = SlidingWindowRateLimiter(max_requests=8, window_seconds=60, key_prefix="auth:signup")
 _login_limiter = SlidingWindowRateLimiter(max_requests=10, window_seconds=60, key_prefix="auth:login")
 _whatsapp_limiter = SlidingWindowRateLimiter(max_requests=6, window_seconds=60, key_prefix="auth:wa")
-# Anti-spam tracker for users sending repeated non-code or invalid messages to the bot
+# Anti-spam tracker for users sending non-code messages to the bot
+_wa_non_code_notified: dict[str, float] = {}
 _wa_invalid_reply_history: dict[str, list[float]] = {}
+
+
+def _allow_wa_non_code_notice(sender_phone: str) -> bool:
+    """Reply at most once per 24h to non-code messages, then ignore silently."""
+    now = time.monotonic()
+    key = sender_phone.lstrip("+")
+    last = _wa_non_code_notified.get(key)
+    if last is not None and (now - last) < 86400.0:
+        return False
+    _wa_non_code_notified[key] = now
+    return True
 
 
 def _allow_wa_invalid_reply(sender_phone: str) -> bool:
@@ -540,7 +552,7 @@ async def receive_whatsapp_message(
         return {"status": "ignored", "reason": "self_echo"}
 
     if not message_text or not message_text.upper().startswith("A+V"):
-        if _allow_wa_invalid_reply(sender_phone):
+        if _allow_wa_non_code_notice(sender_phone):
             await _send_whatsapp_reaction(sender_phone, message_id, "❌")
             await _send_whatsapp_invalid_or_help(sender_phone, is_code_attempt=False)
         return {"status": "ignored", "reason": "not_verification_code"}

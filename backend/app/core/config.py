@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     DB_PASSWORD: str | None = None
     DB_POOL_SIZE: int = 3
     DB_MAX_OVERFLOW: int = 3
-    DB_POOL_RECYCLE: int = 120
+    DB_POOL_RECYCLE: int = 45
     DB_POOL_TIMEOUT: int = 15
 
     # Google Gemini API

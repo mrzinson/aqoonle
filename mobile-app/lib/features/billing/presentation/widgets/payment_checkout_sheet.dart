@@ -80,13 +80,76 @@ class _PaymentCheckoutSheetState extends State<_PaymentCheckoutSheet> {
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
-  Future<void> _submitPayment() async {
-    final sender = _phoneCtrl.text.trim();
-    if (sender.length < 6) {
-      setState(
-          () => _errorText = 'Fadlan geli lambarka aad lacagta ka soo dirtay.');
-      return;
-    }
+  Future<void> _openConfirmPhonePopup() async {
+    HapticFeedback.lightImpact();
+    setState(() => _errorText = null);
+    final confirmedPhone = await showCupertinoDialog<String>(
+      context: context,
+      builder: (dialogCtx) {
+        String? dialogErr;
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) => CupertinoAlertDialog(
+            title: const Text('Xaqiiji Lacag-bixinta'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 6),
+                const Text(
+                  'Geli lambarka telefoonka ee aad lacagta ka soo dirtay si aan u hubinno:',
+                ),
+                const SizedBox(height: 12),
+                CupertinoTextField(
+                  controller: _phoneCtrl,
+                  autofocus: true,
+                  keyboardType: TextInputType.phone,
+                  placeholder: 'Tusaale: 634000000',
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                ),
+                if (dialogErr != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    dialogErr!,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppColors.destructive,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            actions: [
+              CupertinoDialogAction(
+                onPressed: () => Navigator.of(dialogCtx).pop(),
+                child: const Text('Cancel'),
+              ),
+              CupertinoDialogAction(
+                isDefaultAction: true,
+                onPressed: () {
+                  final sender = _phoneCtrl.text.trim();
+                  if (sender.length < 6) {
+                    setDialogState(
+                      () => dialogErr =
+                          'Fadlan geli lambarka aad lacagta ka soo dirtay.',
+                    );
+                    return;
+                  }
+                  Navigator.of(dialogCtx).pop(sender);
+                },
+                child: const Text('Xaqiiji'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (confirmedPhone == null || !mounted) return;
+    await _submitPayment(confirmedPhone);
+  }
+
+  Future<void> _submitPayment(String sender) async {
     setState(() {
       _submitting = true;
       _errorText = null;
@@ -340,32 +403,7 @@ class _PaymentCheckoutSheetState extends State<_PaymentCheckoutSheet> {
 
               const SizedBox(height: AppSpacing.s16),
 
-              // 4. Sender Phone Confirmation
-              Text(
-                'LAMBARKA AAD KA SOO DIRTAY',
-                style: AppTypography.caption(context),
-              ),
-              const SizedBox(height: AppSpacing.s8),
-              CupertinoTextField(
-                controller: _phoneCtrl,
-                keyboardType: TextInputType.phone,
-                placeholder: 'Tusaale: 634000000',
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.s16,
-                  vertical: 14,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.background(context),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: AppColors.separator(context),
-                    width: 0.6,
-                  ),
-                ),
-              ),
-
               if (_errorText != null) ...[
-                const SizedBox(height: AppSpacing.s8),
                 Text(
                   _errorText!,
                   style: const TextStyle(
@@ -373,9 +411,8 @@ class _PaymentCheckoutSheetState extends State<_PaymentCheckoutSheet> {
                     color: AppColors.destructive,
                   ),
                 ),
+                const SizedBox(height: AppSpacing.s12),
               ],
-
-              const SizedBox(height: AppSpacing.s16),
 
               SizedBox(
                 width: double.infinity,
@@ -383,7 +420,7 @@ class _PaymentCheckoutSheetState extends State<_PaymentCheckoutSheet> {
                   color: AppColors.success,
                   borderRadius: BorderRadius.circular(14),
                   padding: const EdgeInsets.symmetric(vertical: 15),
-                  onPressed: _submitting ? null : _submitPayment,
+                  onPressed: _submitting ? null : _openConfirmPhonePopup,
                   child: _submitting
                       ? const CupertinoActivityIndicator(
                           color: CupertinoColors.white,
