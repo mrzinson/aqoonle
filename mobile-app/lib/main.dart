@@ -141,8 +141,7 @@ class _AqoonleAppState extends ConsumerState<AqoonleApp>
                     student.appLockEnabled &&
                     student.appLockPin != null)
                   LiquidGlassPinScreen(
-                    title: 'Aqoonle Waa Xidhan Yahay',
-                    subtitle: 'Geli 4-ta lambar ee PIN-kaaga',
+                    title: 'Unlock Aqoonle',
                     expectedPin: student.appLockPin,
                     onUnlocked: () {
                       setState(() => _isLocked = false);
