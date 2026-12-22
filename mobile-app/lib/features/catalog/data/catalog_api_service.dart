@@ -274,4 +274,43 @@ class CatalogApiService {
       }
     } catch (_) {}
   }
+
+  Future<({double booksMb, double examsMb})> getCacheBreakdown() async {
+    if (kIsWeb) return (booksMb: 0.0, examsMb: 0.0);
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final folder = Directory('${dir.path}/aqoonle_pdfs');
+      if (!await folder.exists()) return (booksMb: 0.0, examsMb: 0.0);
+      var booksBytes = 0;
+      var examsBytes = 0;
+      await for (final entity in folder.list()) {
+        if (entity is File && entity.path.endsWith('.pdf')) {
+          final len = await entity.length();
+          final name = entity.uri.pathSegments.last;
+          if (name.startsWith('exam_')) {
+            examsBytes += len;
+          } else {
+            booksBytes += len;
+          }
+        }
+      }
+      return (
+        booksMb: booksBytes / (1024 * 1024),
+        examsMb: examsBytes / (1024 * 1024),
+      );
+    } catch (_) {
+      return (booksMb: 0.0, examsMb: 0.0);
+    }
+  }
+
+  Future<void> clearAllCachedPdfs() async {
+    if (kIsWeb) return;
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final folder = Directory('${dir.path}/aqoonle_pdfs');
+      if (await folder.exists()) {
+        await folder.delete(recursive: true);
+      }
+    } catch (_) {}
+  }
 }

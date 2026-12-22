@@ -7,6 +7,7 @@ from typing import Annotated
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,6 +24,8 @@ from app.core.security import (
     verify_password,
     verify_whatsapp_webhook_signature,
 )
+from app.db.models.chat import ChatMessage, ChatThread
+from app.db.models.exam import ExamAttempt
 from app.db.models.user import User
 from app.db.models.verification import WhatsAppVerification
 from app.db.session import get_db
@@ -704,3 +707,91 @@ async def delete_my_account(
     await db.delete(current_user)
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=128)
+    new_password: str = Field(..., min_length=6, max_length=128)
+
+
+@router.post("/change-password", status_code=status.HTTP_200_OK)
+async def change_password(
+    data: ChangePasswordRequest,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Changes password for accounts that have a password set."""
+    if not current_user.password_hash:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Akoonkan wuxuu ku xidhan yahay WhatsApp ama Google (password ma laha).",
+        )
+    if not verify_password(data.current_password, current_user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Password-ka hadda jira wuu khaldan yahay.",
+        )
+    current_user.password_hash = hash_password(data.new_password)
+    await db.commit()
+    return {"status": "ok", "message": "Password-ka si guul leh ayaa loo beddelay."}
+
+
+@router.get("/me/export")
+async def export_my_study_data(
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Exports the student's profile, chat history, and exam attempts as JSON."""
+    threads_res = await db.execute(
+        select(ChatThread).where(ChatThread.user_id == current_user.id).order_by(ChatThread.id)
+    )
+    threads_out = []
+    for t in threads_res.scalars().all():
+        msgs_res = await db.execute(
+            select(ChatMessage).where(ChatMessage.thread_id == t.id).order_by(ChatMessage.id)
+        )
+        threads_out.append(
+            {
+                "id": t.id,
+                "title": t.title,
+                "created_at": t.created_at.isoformat() if t.created_at else None,
+                "messages": [
+                    {
+                        "role": m.role,
+                        "content": m.content,
+                        "created_at": m.created_at.isoformat() if m.created_at else None,
+                    }
+                    for m in msgs_res.scalars().all()
+                ],
+            }
+        )
+
+    attempts_res = await db.execute(
+        select(ExamAttempt).where(ExamAttempt.user_id == current_user.id).order_by(ExamAttempt.id)
+    )
+    attempts_out = [
+        {
+            "exam_id": a.exam_id,
+            "score": a.score,
+            "started_at": a.started_at.isoformat() if a.started_at else None,
+            "finished_at": a.finished_at.isoformat() if a.finished_at else None,
+        }
+        for a in attempts_res.scalars().all()
+    ]
+
+    return {
+        "exported_at": datetime.now(UTC).isoformat(),
+        "profile": {
+            "id": current_user.id,
+            "name": current_user.name,
+            "email": current_user.email,
+            "phone": current_user.phone,
+            "curriculum": current_user.curriculum,
+            "state": current_user.state,
+            "grade": current_user.grade,
+            "age": current_user.age,
+            "language": current_user.language,
+        },
+        "chat_threads": threads_out,
+        "exam_attempts": attempts_out,
+    }

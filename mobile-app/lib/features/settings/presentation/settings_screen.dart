@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/router/app_router.dart';
 import '../../../../core/storage/session_provider.dart';
@@ -92,20 +93,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           subtitle: student.notificationsEnabled ? 'On' : 'Off',
           onTap: () => _openSubPage(const NotificationsScreen()),
         ),
-      if (_matches('Security & Login', 'whatsapp google devices sessions'))
+      if (_matches('Security & Login',
+          'whatsapp google password app lock pin auto lock'))
         _SettingsRow(
           icon: CupertinoIcons.lock_shield_fill,
           title: 'Security & Login',
+          subtitle: student.appLockEnabled ? 'App Lock On' : null,
           onTap: () => _openSubPage(const SecurityScreen()),
         ),
-      if (_matches('App Lock', 'passcode face id biometrics'))
-        _SettingsRow(
-          icon: CupertinoIcons.lock_fill,
-          title: 'App Lock',
-          subtitle: student.appLockEnabled ? 'On' : 'Off',
-          onTap: () => _openSubPage(const SecurityScreen()),
-        ),
-      if (_matches('Safety', 'guardrails curriculum safe'))
+      if (_matches('Safety', 'guardrails curriculum safe textbooks'))
         _SettingsRow(
           icon: CupertinoIcons.checkmark_shield_fill,
           title: 'Safety',
@@ -157,13 +153,40 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         _SettingsRow(
           icon: CupertinoIcons.share,
           title: 'Share Aqoonle',
-          onTap: () {},
+          onTap: () async {
+            HapticFeedback.selectionClick();
+            const shareText =
+                'Baro manhajka, buugaagta iyo imtixaanaadka adigoo la kaashanaya Aqoonle AI: https://play.google.com/store/apps/details?id=com.zinson.aqoonle';
+            await Clipboard.setData(const ClipboardData(text: shareText));
+            if (!context.mounted) return;
+            showCupertinoDialog<void>(
+              context: context,
+              builder: (ctx) => CupertinoAlertDialog(
+                title: const Text('Link-ga Waa La Koobiyeeyay'),
+                content: const Text(
+                  'Link-ga Aqoonle waa la koobiyeeyay — hadda WhatsApp ama saaxiibadaa u dir!',
+                ),
+                actions: [
+                  CupertinoDialogAction(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: const Text('OK'),
+                  ),
+                ],
+              ),
+            );
+          },
         ),
       if (_matches('Rate Aqoonle', 'review app store'))
         _SettingsRow(
           icon: CupertinoIcons.star_fill,
           title: 'Rate Aqoonle',
-          onTap: () {},
+          onTap: () async {
+            HapticFeedback.selectionClick();
+            final uri = Uri.parse(
+              'https://play.google.com/store/apps/details?id=com.zinson.aqoonle',
+            );
+            await launchUrl(uri, mode: LaunchMode.externalApplication);
+          },
         ),
     ];
 

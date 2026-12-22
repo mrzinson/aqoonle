@@ -364,4 +364,58 @@ class AuthApiService {
       throw ApiFailure(_extractError(e));
     }
   }
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final token = await getToken();
+    if (token == null || token.isEmpty) {
+      throw const ApiFailure('Fadlan marka hore gal akoonkaaga.');
+    }
+    try {
+      await _dio.post<void>(
+        '/v1/auth/change-password',
+        data: {
+          'current_password': currentPassword,
+          'new_password': newPassword,
+        },
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+    } on DioException catch (e) {
+      throw ApiFailure(_extractError(e));
+    }
+  }
+
+  Future<Map<String, dynamic>> exportStudyData() async {
+    final token = await getToken();
+    if (token == null || token.isEmpty) {
+      throw const ApiFailure('Fadlan marka hore gal akoonkaaga.');
+    }
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        '/v1/auth/me/export',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      return res.data ?? const {};
+    } on DioException catch (e) {
+      throw ApiFailure(_extractError(e));
+    }
+  }
+
+  Future<void> submitIssueReport(String message) async {
+    final token = await getToken();
+    if (token == null || token.isEmpty) {
+      throw const ApiFailure('Fadlan marka hore gal akoonkaaga.');
+    }
+    try {
+      await _dio.post<void>(
+        '/v1/support/report',
+        data: {'message': message.trim()},
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+    } on DioException catch (e) {
+      throw ApiFailure(_extractError(e));
+    }
+  }
 }

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -13,6 +14,8 @@ import '../../../../core/storage/session_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../shared/widgets/app_lock_overlay.dart';
+import '../../../../shared/widgets/aqoonle_logo.dart';
 import '../../../../shared/widgets/ios_buttons.dart';
 import '../../../../shared/widgets/ios_glass_pill.dart';
 import '../../../../shared/widgets/ios_grouped_card.dart';
@@ -21,6 +24,8 @@ import '../../billing/domain/billing_models.dart';
 import '../../billing/presentation/billing_provider.dart';
 import '../../billing/presentation/widgets/mastercard_plan_card.dart';
 import '../../billing/presentation/widgets/payment_checkout_sheet.dart';
+import '../../catalog/data/catalog_api_service.dart';
+import '../../catalog/data/download_manager.dart';
 import '../../chat/data/chat_api_service.dart';
 import 'legal_documents.dart';
 
@@ -710,9 +715,18 @@ class NotificationsScreen extends ConsumerWidget {
               accent: accent,
               onChanged: notifier.setNotificationsEnabled,
             ),
-            const _StaticInfoRow(label: 'Exam Countdown', value: 'Enabled'),
-            const _StaticInfoRow(
-                label: 'New Curriculum Books', value: 'Enabled'),
+            _SwitchRow(
+              label: 'Exam Countdown',
+              value: student.examCountdownEnabled,
+              accent: accent,
+              onChanged: notifier.setExamCountdownEnabled,
+            ),
+            _SwitchRow(
+              label: 'New Curriculum Books',
+              value: student.newBooksAlertEnabled,
+              accent: accent,
+              onChanged: notifier.setNewBooksAlertEnabled,
+            ),
           ],
         ),
       ],
@@ -720,15 +734,175 @@ class NotificationsScreen extends ConsumerWidget {
   }
 }
 
-/// 5. Security & Login (includes App Lock)
+/// 5. Security & Login (includes Liquid-Glass 4-Digit App Lock & Change Password)
 class SecurityScreen extends ConsumerWidget {
   const SecurityScreen({super.key});
+
+  String _timeoutLabel(int seconds) {
+    switch (seconds) {
+      case 60:
+        return 'After 1 minute';
+      case 300:
+        return 'After 5 minutes';
+      default:
+        return 'Immediately';
+    }
+  }
+
+  Future<void> _showChangePasswordDialog(BuildContext context) async {
+    final currentCtrl = TextEditingController();
+    final newCtrl = TextEditingController();
+    var saving = false;
+    String? err;
+
+    await showCupertinoDialog<void>(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => CupertinoAlertDialog(
+          title: const Text('Change Password'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 10),
+              CupertinoTextField(
+                controller: currentCtrl,
+                obscureText: true,
+                placeholder: 'Current password',
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              ),
+              const SizedBox(height: 8),
+              CupertinoTextField(
+                controller: newCtrl,
+                obscureText: true,
+                placeholder: 'New password (min 6 chars)',
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              ),
+              if (err != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  err!,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.destructive,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            CupertinoDialogAction(
+              onPressed: saving ? null : () => Navigator.of(dialogCtx).pop(),
+              child: const Text('Cancel'),
+            ),
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (newCtrl.text.trim().length < 6) {
+                        setDialogState(
+                          () => err = 'Password cusub ha ahaado 6+ xaraf.',
+                        );
+                        return;
+                      }
+                      setDialogState(() {
+                        saving = true;
+                        err = null;
+                      });
+                      try {
+                        await AuthApiService.instance.changePassword(
+                          currentPassword: currentCtrl.text,
+                          newPassword: newCtrl.text.trim(),
+                        );
+                        if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
+                        if (context.mounted) {
+                          showCupertinoDialog<void>(
+                            context: context,
+                            builder: (okCtx) => CupertinoAlertDialog(
+                              title: const Text('Password Updated'),
+                              content: const Text(
+                                'Password-kaaga si guul leh ayaa loo beddelay.',
+                              ),
+                              actions: [
+                                CupertinoDialogAction(
+                                  onPressed: () => Navigator.of(okCtx).pop(),
+                                  child: const Text('OK'),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+                      } on ApiFailure catch (e) {
+                        setDialogState(() {
+                          saving = false;
+                          err = e.message;
+                        });
+                      }
+                    },
+              child: saving
+                  ? const CupertinoActivityIndicator(radius: 8)
+                  : const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    currentCtrl.dispose();
+    newCtrl.dispose();
+  }
+
+  void _showTimeoutPicker(
+    BuildContext context,
+    StudentNotifier notifier,
+  ) {
+    showCupertinoModalPopup<void>(
+      context: context,
+      builder: (ctx) => CupertinoActionSheet(
+        title: const Text('Auto-Lock Timer'),
+        message: const Text(
+          'Dooro wakhtiga app-ku is xidhayo marka aad ka baxdo:',
+        ),
+        actions: [
+          CupertinoActionSheetAction(
+            onPressed: () {
+              notifier.setAppLockTimeout(0);
+              Navigator.of(ctx).pop();
+            },
+            child: const Text('Immediately (Degdeg)'),
+          ),
+          CupertinoActionSheetAction(
+            onPressed: () {
+              notifier.setAppLockTimeout(60);
+              Navigator.of(ctx).pop();
+            },
+            child: const Text('After 1 minute'),
+          ),
+          CupertinoActionSheetAction(
+            onPressed: () {
+              notifier.setAppLockTimeout(300);
+              Navigator.of(ctx).pop();
+            },
+            child: const Text('After 5 minutes'),
+          ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          isDefaultAction: true,
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('Cancel'),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final student = ref.watch(studentProvider);
     final notifier = ref.read(studentProvider.notifier);
     final accent = AppColors.primary(context);
+    final hasPhone = student.phone != null && student.phone!.isNotEmpty;
+    final hasEmail = student.email != null && student.email!.isNotEmpty;
 
     return _SettingsSubScaffold(
       title: 'Security & Login',
@@ -737,22 +911,62 @@ class SecurityScreen extends ConsumerWidget {
           header: 'SIGN-IN METHODS',
           children: [
             _StaticInfoRow(
-              label: 'WhatsApp Verification',
-              value: student.phone ?? '+252 61 •••••••',
+              label: 'Phone / WhatsApp',
+              value: hasPhone ? student.phone! : 'Not linked',
             ),
-            const _StaticInfoRow(label: 'Google Account', value: 'Not linked'),
+            _StaticInfoRow(
+              label: 'Email / Google',
+              value: hasEmail ? student.email! : 'Not linked',
+            ),
+            if (AuthApiService.isConfigured)
+              _ChoiceRow(
+                label: 'Change Password',
+                value: 'Update',
+                onTap: () => _showChangePasswordDialog(context),
+              ),
           ],
         ),
         const SizedBox(height: AppSpacing.s24),
         IosGroupedSection(
-          header: 'APP LOCK',
+          header: 'APP LOCK (4-DIGIT PIN)',
           children: [
             _SwitchRow(
-              label: 'Require Passcode / Face ID',
+              label: 'Enable 4-Digit PIN Lock',
               value: student.appLockEnabled,
               accent: accent,
-              onChanged: notifier.setAppLockEnabled,
+              onChanged: (val) async {
+                if (val) {
+                  if (student.appLockPin == null ||
+                      student.appLockPin!.length != 4) {
+                    final pin = await showSetupPinModal(context);
+                    if (pin != null && pin.length == 4) {
+                      notifier.setAppLockPin(pin);
+                    }
+                  } else {
+                    notifier.setAppLockEnabled(true);
+                  }
+                } else {
+                  notifier.setAppLockEnabled(false);
+                }
+              },
             ),
+            if (student.appLockEnabled) ...[
+              _ChoiceRow(
+                label: 'Auto-Lock Timer',
+                value: _timeoutLabel(student.appLockTimeoutSeconds),
+                onTap: () => _showTimeoutPicker(context, notifier),
+              ),
+              _ChoiceRow(
+                label: 'Change 4-Digit PIN',
+                value: '••••',
+                onTap: () async {
+                  final pin = await showSetupPinModal(context);
+                  if (pin != null && pin.length == 4) {
+                    notifier.setAppLockPin(pin);
+                  }
+                },
+              ),
+            ],
             const _StaticInfoRow(
                 label: 'Active Sessions', value: 'This device'),
           ],
@@ -763,20 +977,29 @@ class SecurityScreen extends ConsumerWidget {
 }
 
 /// 6. Safety Screen
-class SafetyScreen extends StatelessWidget {
+class SafetyScreen extends ConsumerWidget {
   const SafetyScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return const _SettingsSubScaffold(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final student = ref.watch(studentProvider);
+    final notifier = ref.read(studentProvider.notifier);
+    final accent = AppColors.primary(context);
+
+    return _SettingsSubScaffold(
       title: 'Safety',
       children: [
         IosGroupedSection(
           header: 'STUDY GUARDRAILS',
           children: [
-            _StaticInfoRow(label: 'Curriculum Filtering', value: 'Strict'),
-            _StaticInfoRow(label: 'Safe Study Mode', value: 'Always On'),
-            _StaticInfoRow(label: 'Exam Integrity', value: 'Verified Only'),
+            _SwitchRow(
+              label: 'Strict Textbook Grounding',
+              value: student.textbooksOnly,
+              accent: accent,
+              onChanged: notifier.toggleTextbooksOnly,
+            ),
+            const _StaticInfoRow(label: 'Safe Study Mode', value: 'Always On'),
+            const _StaticInfoRow(label: 'Past Exams', value: 'Verified Only'),
           ],
         ),
       ],
@@ -835,7 +1058,56 @@ class HistoryDataScreen extends ConsumerWidget {
                 ],
               ),
             ),
-            const _StaticInfoRow(label: 'Export Study Data', value: 'JSON'),
+            _ChoiceRow(
+              label: 'Export Study Data',
+              value: 'Copy JSON',
+              onTap: () async {
+                HapticFeedback.selectionClick();
+                Map<String, dynamic> payload;
+                try {
+                  if (AuthApiService.isConfigured) {
+                    payload = await AuthApiService.instance.exportStudyData();
+                  } else {
+                    payload = {
+                      'name': student.name,
+                      'curriculum': student.curriculum,
+                      'grade': student.grade,
+                      'threads': student.threads
+                          .map((t) => {'id': t.id, 'title': t.title})
+                          .toList(),
+                    };
+                  }
+                } catch (_) {
+                  payload = {
+                    'name': student.name,
+                    'curriculum': student.curriculum,
+                    'grade': student.grade,
+                    'threads': student.threads
+                        .map((t) => {'id': t.id, 'title': t.title})
+                        .toList(),
+                  };
+                }
+                final formatted =
+                    const JsonEncoder.withIndent('  ').convert(payload);
+                await Clipboard.setData(ClipboardData(text: formatted));
+                if (!context.mounted) return;
+                showCupertinoDialog<void>(
+                  context: context,
+                  builder: (ctx) => CupertinoAlertDialog(
+                    title: const Text('Study Data Exported'),
+                    content: const Text(
+                      'Xogtaada waxbarasho (JSON) waa la diyaariyey waana la koobiyeeyay!',
+                    ),
+                    actions: [
+                      CupertinoDialogAction(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        child: const Text('OK'),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
           ],
         ),
         const SizedBox(height: AppSpacing.s24),
@@ -940,12 +1212,36 @@ class HistoryDataScreen extends ConsumerWidget {
 }
 
 /// 8. Storage Screen
-class StorageScreen extends ConsumerWidget {
+class StorageScreen extends ConsumerStatefulWidget {
   const StorageScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final student = ref.watch(studentProvider);
+  ConsumerState<StorageScreen> createState() => _StorageScreenState();
+}
+
+class _StorageScreenState extends ConsumerState<StorageScreen> {
+  double _booksMb = 0.0;
+  double _examsMb = 0.0;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBreakdown();
+  }
+
+  Future<void> _loadBreakdown() async {
+    final res = await CatalogApiService.instance.getCacheBreakdown();
+    if (!mounted) return;
+    setState(() {
+      _booksMb = res.booksMb;
+      _examsMb = res.examsMb;
+      _loading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final notifier = ref.read(studentProvider.notifier);
 
     return _SettingsSubScaffold(
@@ -956,9 +1252,12 @@ class StorageScreen extends ConsumerWidget {
           children: [
             _StaticInfoRow(
               label: 'Offline Textbooks',
-              value: '${student.cachedMb.toStringAsFixed(1)} MB',
+              value: _loading ? '...' : '${_booksMb.toStringAsFixed(1)} MB',
             ),
-            const _StaticInfoRow(label: 'Cached Past Exams', value: '4.2 MB'),
+            _StaticInfoRow(
+              label: 'Cached Past Exams',
+              value: _loading ? '...' : '${_examsMb.toStringAsFixed(1)} MB',
+            ),
           ],
         ),
         const SizedBox(height: AppSpacing.s24),
@@ -968,9 +1267,16 @@ class StorageScreen extends ConsumerWidget {
               icon: CupertinoIcons.trash,
               label: 'Clear App Cache',
               color: AppColors.destructive,
-              onTap: () {
+              onTap: () async {
                 HapticFeedback.lightImpact();
+                await CatalogApiService.instance.clearAllCachedPdfs();
+                ref.invalidate(downloadManagerProvider);
                 notifier.clearAppCache();
+                if (!mounted) return;
+                setState(() {
+                  _booksMb = 0.0;
+                  _examsMb = 0.0;
+                });
               },
             ),
           ],
@@ -980,23 +1286,36 @@ class StorageScreen extends ConsumerWidget {
   }
 }
 
-/// 9. Help Center Screen (WhatsApp & Email Support)
+/// 9. Help Center Screen (Clickable WhatsApp & Email Support)
 class HelpCenterScreen extends StatelessWidget {
   const HelpCenterScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return const _SettingsSubScaffold(
+    return _SettingsSubScaffold(
       title: 'Help Center',
       children: [
         IosGroupedSection(
           header: 'CONTACT SUPPORT',
           children: [
-            _StaticInfoRow(
-                label: 'WhatsApp Support', value: '+252 61 000 0000'),
-            _StaticInfoRow(
-                label: 'Email Support', value: 'support@aqoonle.com'),
-            _StaticInfoRow(label: 'Response Time', value: 'Under 2 hours'),
+            _ChoiceRow(
+              label: 'WhatsApp Support',
+              value: '+252659119779',
+              onTap: () async {
+                final uri = Uri.parse('https://wa.me/252659119779');
+                await launchUrl(uri, mode: LaunchMode.externalApplication);
+              },
+            ),
+            _ChoiceRow(
+              label: 'Email Support',
+              value: 'aqoonlea@gmail.com',
+              onTap: () async {
+                final uri = Uri.parse('mailto:aqoonlea@gmail.com');
+                await launchUrl(uri, mode: LaunchMode.externalApplication);
+              },
+            ),
+            const _StaticInfoRow(
+                label: 'Response Time', value: 'Under 2 hours'),
           ],
         ),
       ],
@@ -1014,11 +1333,53 @@ class ReportIssueScreen extends StatefulWidget {
 
 class _ReportIssueScreenState extends State<ReportIssueScreen> {
   final TextEditingController _controller = TextEditingController();
+  bool _sending = false;
+  String? _errorText;
 
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  Future<void> _sendReport() async {
+    final msg = _controller.text.trim();
+    if (msg.length < 5) {
+      setState(() => _errorText = 'Fadlan faahfaahi ciladda (5+ xaraf).');
+      return;
+    }
+    setState(() {
+      _sending = true;
+      _errorText = null;
+    });
+    try {
+      if (AuthApiService.isConfigured) {
+        await AuthApiService.instance.submitIssueReport(msg);
+      }
+      if (!mounted) return;
+      await showCupertinoDialog<void>(
+        context: context,
+        builder: (ctx) => CupertinoAlertDialog(
+          title: const Text('Warbixinta Waa La Diray'),
+          content: const Text(
+            'Mahadsanid! Kooxda Aqoonle way heshay fariintaada.',
+          ),
+          actions: [
+            CupertinoDialogAction(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+      if (mounted) Navigator.of(context).pop();
+    } on ApiFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _sending = false;
+        _errorText = e.message;
+      });
+    }
   }
 
   @override
@@ -1040,10 +1401,21 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
             ),
           ),
         ),
+        if (_errorText != null) ...[
+          const SizedBox(height: AppSpacing.s8),
+          Text(
+            _errorText!,
+            style: const TextStyle(
+              fontSize: 13,
+              color: AppColors.destructive,
+            ),
+          ),
+        ],
         const SizedBox(height: AppSpacing.s16),
         IosPrimaryButton(
           label: 'Send Report',
-          onPressed: () => Navigator.of(context).pop(),
+          isLoading: _sending,
+          onPressed: _sending ? null : _sendReport,
         ),
       ],
     );
@@ -1098,27 +1470,13 @@ class AboutAqoonleScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppColors.primary(context);
-
     return _SettingsSubScaffold(
       title: 'About Aqoonle',
       children: [
         IosCard(
           child: Column(
             children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: ShapeDecoration(
-                  color: accent,
-                  shape: AppSpacing.continuousShape(18),
-                ),
-                child: const Icon(
-                  CupertinoIcons.book_fill,
-                  color: CupertinoColors.white,
-                  size: 32,
-                ),
-              ),
+              const AqoonleLogo(size: 64, radius: 18),
               const SizedBox(height: AppSpacing.s12),
               Text('Aqoonle', style: AppTypography.title2(context)),
               const SizedBox(height: 4),
@@ -1139,9 +1497,8 @@ class AboutAqoonleScreen extends StatelessWidget {
         const IosGroupedSection(
           header: 'APP INFO',
           children: [
-            _StaticInfoRow(
-                label: 'Support Email', value: 'aqoonlea@gmail.com'),
-            _StaticInfoRow(label: 'Build', value: '1.0.0 (1)'),
+            _StaticInfoRow(label: 'Support Email', value: 'aqoonlea@gmail.com'),
+            _StaticInfoRow(label: 'Build', value: '1.0.0 (2)'),
           ],
         ),
       ],

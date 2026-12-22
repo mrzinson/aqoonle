@@ -42,7 +42,11 @@ class StudentState {
   final int dailyQueriesLimit;
   final bool hapticsEnabled;
   final bool notificationsEnabled;
+  final bool examCountdownEnabled;
+  final bool newBooksAlertEnabled;
   final bool appLockEnabled;
+  final int appLockTimeoutSeconds; // 0 = Immediately, 60 = 1 min, 300 = 5 min
+  final String? appLockPin;
   final bool improveModelData;
   final double cachedMb;
   final List<String> downloadedBookIds;
@@ -67,10 +71,14 @@ class StudentState {
     this.dailyQueriesLimit = 25,
     this.hapticsEnabled = true,
     this.notificationsEnabled = true,
+    this.examCountdownEnabled = true,
+    this.newBooksAlertEnabled = true,
     this.appLockEnabled = false,
+    this.appLockTimeoutSeconds = 0,
+    this.appLockPin,
     this.improveModelData = true,
-    this.cachedMb = 42.5,
-    this.downloadedBookIds = const ['b_f4_bio', 'b_f4_chem'],
+    this.cachedMb = 0.0,
+    this.downloadedBookIds = const [],
     this.threads = const [],
     this.activeThreadId = '',
   });
@@ -100,7 +108,12 @@ class StudentState {
     int? dailyQueriesLimit,
     bool? hapticsEnabled,
     bool? notificationsEnabled,
+    bool? examCountdownEnabled,
+    bool? newBooksAlertEnabled,
     bool? appLockEnabled,
+    int? appLockTimeoutSeconds,
+    String? appLockPin,
+    bool clearAppLockPin = false,
     bool? improveModelData,
     double? cachedMb,
     List<String>? downloadedBookIds,
@@ -127,7 +140,12 @@ class StudentState {
       dailyQueriesLimit: dailyQueriesLimit ?? this.dailyQueriesLimit,
       hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
       notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
+      examCountdownEnabled: examCountdownEnabled ?? this.examCountdownEnabled,
+      newBooksAlertEnabled: newBooksAlertEnabled ?? this.newBooksAlertEnabled,
       appLockEnabled: appLockEnabled ?? this.appLockEnabled,
+      appLockTimeoutSeconds:
+          appLockTimeoutSeconds ?? this.appLockTimeoutSeconds,
+      appLockPin: clearAppLockPin ? null : (appLockPin ?? this.appLockPin),
       improveModelData: improveModelData ?? this.improveModelData,
       cachedMb: cachedMb ?? this.cachedMb,
       downloadedBookIds: downloadedBookIds ?? this.downloadedBookIds,
@@ -174,6 +192,15 @@ class StudentNotifier extends StateNotifier<StudentState> {
         textbooksOnly: map['textbooksOnly'] == true,
         activeSubject: (map['activeSubject'] as String?) ?? 'All Subjects',
         brightnessOverride: brightness,
+        hapticsEnabled: map['hapticsEnabled'] != false,
+        notificationsEnabled: map['notificationsEnabled'] != false,
+        examCountdownEnabled: map['examCountdownEnabled'] != false,
+        newBooksAlertEnabled: map['newBooksAlertEnabled'] != false,
+        appLockEnabled: map['appLockEnabled'] == true,
+        appLockTimeoutSeconds: (map['appLockTimeoutSeconds'] as int?) ?? 0,
+        appLockPin: map['appLockPin'] as String?,
+        improveModelData: map['improveModelData'] != false,
+        cachedMb: (map['cachedMb'] as num?)?.toDouble() ?? 0.0,
       );
     } catch (_) {
       return const StudentState(isLoggedIn: false);
@@ -203,6 +230,15 @@ class StudentNotifier extends StateNotifier<StudentState> {
         'brightnessOverride': s.brightnessOverride == Brightness.dark
             ? 'dark'
             : (s.brightnessOverride == Brightness.light ? 'light' : null),
+        'hapticsEnabled': s.hapticsEnabled,
+        'notificationsEnabled': s.notificationsEnabled,
+        'examCountdownEnabled': s.examCountdownEnabled,
+        'newBooksAlertEnabled': s.newBooksAlertEnabled,
+        'appLockEnabled': s.appLockEnabled,
+        'appLockTimeoutSeconds': s.appLockTimeoutSeconds,
+        'appLockPin': s.appLockPin,
+        'improveModelData': s.improveModelData,
+        'cachedMb': s.cachedMb,
       };
       await prefs.setString(_prefsKey, jsonEncode(payload));
     } catch (_) {}
@@ -282,22 +318,47 @@ class StudentNotifier extends StateNotifier<StudentState> {
 
   void setHapticsEnabled(bool value) {
     state = state.copyWith(hapticsEnabled: value);
+    _persist();
   }
 
   void setNotificationsEnabled(bool value) {
     state = state.copyWith(notificationsEnabled: value);
+    _persist();
+  }
+
+  void setExamCountdownEnabled(bool value) {
+    state = state.copyWith(examCountdownEnabled: value);
+    _persist();
+  }
+
+  void setNewBooksAlertEnabled(bool value) {
+    state = state.copyWith(newBooksAlertEnabled: value);
+    _persist();
   }
 
   void setAppLockEnabled(bool value) {
     state = state.copyWith(appLockEnabled: value);
+    _persist();
+  }
+
+  void setAppLockPin(String pin) {
+    state = state.copyWith(appLockPin: pin, appLockEnabled: true);
+    _persist();
+  }
+
+  void setAppLockTimeout(int seconds) {
+    state = state.copyWith(appLockTimeoutSeconds: seconds);
+    _persist();
   }
 
   void setImproveModelData(bool value) {
     state = state.copyWith(improveModelData: value);
+    _persist();
   }
 
   void clearAppCache() {
     state = state.copyWith(cachedMb: 0.0, downloadedBookIds: const []);
+    _persist();
   }
 
   void toggleBookDownload(String bookId) {
