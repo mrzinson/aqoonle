@@ -15,6 +15,7 @@ import '../../features/onboarding/presentation/onboarding_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/settings/presentation/settings_detail_screens.dart';
 import '../../features/settings/presentation/settings_screen.dart';
+import '../../features/study_coach/presentation/study_coach_screen.dart';
 
 class AppRoutes {
   static const String onboarding = '/onboarding';
@@ -32,6 +33,7 @@ class AppRoutes {
   static const String billing = '/billing';
   static const String usage = '/usage';
   static const String aiExam = '/ai-exam';
+  static const String studyCoach = '/study-coach';
 }
 
 GoRouter createAppRouter({String initialLocation = AppRoutes.onboarding}) {
@@ -140,6 +142,12 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.onboarding}) {
         path: AppRoutes.aiExam,
         pageBuilder: (context, state) => const CupertinoPage(
           child: AiExamSetupScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.studyCoach,
+        pageBuilder: (context, state) => const CupertinoPage(
+          child: StudyCoachScreen(),
         ),
       ),
     ],

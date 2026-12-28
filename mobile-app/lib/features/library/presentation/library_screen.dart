@@ -67,12 +67,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   static const List<String> _classFilters = [
     'All',
-    '1',
-    '2',
-    '3',
-    '4',
-    '5',
-    '6',
     '7',
     '8',
     'Form 1',

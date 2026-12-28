@@ -682,6 +682,14 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 _SidebarFooterLink(
+                                  icon: CupertinoIcons.calendar_today,
+                                  label: 'Study Coach',
+                                  onTap: () {
+                                    widget.onClose();
+                                    context.push(AppRoutes.studyCoach);
+                                  },
+                                ),
+                                _SidebarFooterLink(
                                   icon: CupertinoIcons.book_fill,
                                   label: strings.library,
                                   onTap: () {

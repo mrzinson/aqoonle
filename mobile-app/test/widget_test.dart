@@ -200,8 +200,9 @@ void main() {
     expect(find.byType(CupertinoScrollbar), findsNothing);
     expect(find.byIcon(CupertinoIcons.arrow_down_circle), findsOneWidget);
 
-    // Filter by Grade 5 (1-8 primary) -> shows primary subjects like Science
-    await tester.tap(find.text('G5'));
+    // Phase 1: Class 1-6 removed; filter by Class 7 ('G7') -> shows upper primary subjects
+    expect(find.text('G5'), findsNothing);
+    await tester.tap(find.text('G7'));
     await tester.pumpAndSettle();
     expect(find.text('Science'), findsOneWidget);
 

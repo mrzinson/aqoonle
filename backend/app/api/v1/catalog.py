@@ -16,7 +16,7 @@ router = APIRouter(tags=["Library & Past Exams"])
 
 def format_grade_label(grade: int) -> str:
     if grade <= 8:
-        return f"Grade {grade}"
+        return f"Class {grade}"
     return f"Form {grade - 8}"
 
 
@@ -52,11 +52,11 @@ class ExamSummaryResponse(BaseModel):
 async def list_books(
     db: Annotated[AsyncSession, Depends(get_db)],
     curriculum: Annotated[str | None, Query()] = None,
-    grade: Annotated[int | None, Query(ge=1, le=12)] = None,
+    grade: Annotated[int | None, Query(ge=7, le=12)] = None,
     subject: Annotated[str | None, Query()] = None,
     q: Annotated[str | None, Query()] = None,
 ):
-    stmt = select(Book)
+    stmt = select(Book).where(Book.grade >= 7)
     if curriculum and curriculum.strip():
         stmt = stmt.where(Book.curriculum == curriculum.strip())
     if grade is not None:
@@ -133,10 +133,10 @@ async def list_exams(
     db: Annotated[AsyncSession, Depends(get_db)],
     curriculum: Annotated[str | None, Query()] = None,
     year: Annotated[int | None, Query()] = None,
-    grade: Annotated[int | None, Query(ge=1, le=12)] = None,
+    grade: Annotated[int | None, Query(ge=7, le=12)] = None,
     subject: Annotated[str | None, Query()] = None,
 ):
-    stmt = select(Exam)
+    stmt = select(Exam).where(Exam.grade >= 7)
     if curriculum and curriculum.strip():
         stmt = stmt.where(Exam.curriculum == curriculum.strip())
     if year is not None:

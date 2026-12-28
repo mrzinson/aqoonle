@@ -69,9 +69,9 @@ class _GradeScreenState extends ConsumerState<GradeScreen> {
                         mainAxisSpacing: AppSpacing.s12,
                         childAspectRatio: 1.25,
                       ),
-                      itemCount: 12,
+                      itemCount: 6,
                       itemBuilder: (context, index) {
-                        final grade = index + 1;
+                        final grade = index + 7;
                         final isSelected = _selectedGrade == grade;
                         final isSecondary = grade >= 9;
 
@@ -94,7 +94,7 @@ class _GradeScreenState extends ConsumerState<GradeScreen> {
                               Text(
                                 isSecondary
                                     ? 'Form ${grade - 8}'
-                                    : 'Grade $grade',
+                                    : 'Class $grade',
                                 style: TextStyle(
                                   fontSize: 17,
                                   fontWeight: FontWeight.bold,
@@ -105,7 +105,7 @@ class _GradeScreenState extends ConsumerState<GradeScreen> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                isSecondary ? 'Secondary' : 'Primary',
+                                isSecondary ? 'Secondary' : 'Upper Primary',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: isSelected

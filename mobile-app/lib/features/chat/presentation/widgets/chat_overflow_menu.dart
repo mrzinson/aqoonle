@@ -194,6 +194,14 @@ class _ChatOverflowOverlay extends ConsumerWidget {
                             },
                           ),
                           _OverflowMenuItem(
+                            icon: CupertinoIcons.calendar_today,
+                            label: 'Study Coach',
+                            onTap: () {
+                              Navigator.of(context).pop();
+                              context.push(AppRoutes.studyCoach);
+                            },
+                          ),
+                          _OverflowMenuItem(
                             icon: CupertinoIcons.book,
                             label: strings.library,
                             onTap: () {
