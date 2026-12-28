@@ -3,13 +3,17 @@ import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../../core/router/app_router.dart';
+import '../../../../core/storage/session_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../shared/widgets/ios_buttons.dart';
 import '../../../../shared/widgets/ios_grouped_card.dart';
 import '../data/study_coach_provider.dart';
+import 'achievement_poster_modal.dart';
 import 'focus_session_screen.dart';
 import 'study_onboarding_sheet.dart';
 
@@ -616,9 +620,125 @@ class _StudyCoachScreenState extends ConsumerState<StudyCoachScreen> {
           ),
         ),
         const SizedBox(height: 16),
+        // Adaptive Coaching Insight & Calibration Card
+        Builder(
+          builder: (_) {
+            final activePlan = state.filteredPlans.isNotEmpty
+                ? state.filteredPlans.first
+                : null;
+            final insight = stats.totalMinutes == 0
+                ? 'Bilow casharkaagii ugu horreeyay si Aqoonle u cabbiro qaabkaaga waxbarasho.'
+                : stats.earlyExitCount >= 2
+                    ? 'Waxaan aragnay inaad dhawr jeer hore uga baxday — yaree muddada casharka (25 min) si aad si raaxo leh u dhammayso.'
+                    : stats.onTimePercent >= 80 && stats.avgQuizScore >= 75
+                        ? 'Heer sare! Waxaad diyaar u tahay inaad qaaddo imtixaan ka adag si aad u sii xoogaysato.'
+                        : stats.lateCount > 0
+                            ? 'Waad dadaalaysaa — isku day inaad 15 daqiiqo ka hor is diyaariso digniinta koowaad markay soo dhacdo.'
+                            : 'Horumar fiican! Sii wad joogtaynta si Readiness-kaagu kor ugu kaco.';
+            final calBadge =
+                (activePlan != null && activePlan.calibrationDays > 0)
+                    ? 'Calibration Trial · ${activePlan.calibrationDays}d'
+                    : 'Adaptive Coach';
+            return IosCard(
+              borderSide: BorderSide(
+                color: accent.withValues(alpha: 0.35),
+                width: 1.0,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(CupertinoIcons.sparkles, size: 17, color: accent),
+                      const SizedBox(width: 6),
+                      Text(
+                        calBadge,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(insight, style: AppTypography.subhead(context)),
+                ],
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 16),
+        // Plan-Linked Chat + Final Mastery Exam quick actions
+        Row(
+          children: [
+            Expanded(
+              child: IosCard(
+                onTap: () => context.push(AppRoutes.chat),
+                child: Column(
+                  children: [
+                    Icon(CupertinoIcons.chat_bubble_2_fill, color: accent),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Ask AI Coach',
+                      style: AppTypography.footnote(context).copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: IosCard(
+                onTap: () => context.push(AppRoutes.aiExam),
+                child: Column(
+                  children: [
+                    Icon(CupertinoIcons.doc_checkmark_fill, color: accent),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Final Exam',
+                      style: AppTypography.footnote(context).copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
         IosPrimaryButton(
-          label: 'Share Report (Waalid / Macallin)',
+          label: 'View Achievement Poster',
+          onPressed: () {
+            final name = ref.read(studentProvider).name ?? '';
+            final planTitle = state.filteredPlans.isNotEmpty
+                ? state.filteredPlans.first.title
+                : 'All Study Plans';
+            showAchievementPosterModal(
+              context,
+              studentName: name,
+              planTitle: planTitle,
+              rangeDays: state.rangeDays,
+              stats: stats,
+            );
+          },
+        ),
+        const SizedBox(height: 8),
+        CupertinoButton(
           onPressed: () => _copyReport(stats, state.rangeDays),
+          child: Text(
+            'Copy Text Report (Waalid / Macallin)',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: accent,
+            ),
+          ),
         ),
       ],
     );
