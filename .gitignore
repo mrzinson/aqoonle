@@ -48,6 +48,8 @@ wheels/
 
 # Node & Frontend (Website & Admin Panel)
 node_modules/
+dist/
+website/images/
 .next/
 out/
 .nuxt/
