@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="so">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Aqoonle — Executive Brochure (Print / PDF)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #ffffff;
+        --soft: #f5f5f7;
+        --ink: #111114;
+        --muted: #5a5a64;
+        --subtle: #8b8b96;
+        --line: rgba(17, 17, 20, 0.1);
+        --accent: #e8541e;
+        --accent-soft: rgba(232, 84, 30, 0.09);
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+        background: #e9e9ed;
+        color: var(--ink);
+        -webkit-font-smoothing: antialiased;
+        padding: 24px 0 48px;
+      }
+
+      .serif {
+        font-family: "Instrument Serif", Georgia, serif;
+      }
+
+      /* Screen-only print bar */
+      .toolbar {
+        width: 210mm;
+        max-width: 94vw;
+        margin: 0 auto 18px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        background: #111114;
+        color: #fff;
+        padding: 12px 18px;
+        border-radius: 14px;
+        font-size: 13px;
+      }
+      .toolbar button {
+        background: var(--accent);
+        color: #fff;
+        border: none;
+        padding: 9px 18px;
+        border-radius: 10px;
+        font-weight: 600;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .toolbar button:hover {
+        opacity: 0.92;
+      }
+
+      /* A4 Page */
+      .page {
+        width: 210mm;
+        min-height: 297mm;
+        margin: 0 auto 24px;
+        background: var(--bg);
+        padding: 15mm 16mm;
+        box-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.25);
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        overflow: hidden;
+      }
+
+      /* Header */
+      .brand-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--line);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .brand img {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+      }
+      .brand-name {
+        font-size: 19px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+      }
+      .pill {
+        font-size: 10.5px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--accent);
+        background: var(--accent-soft);
+        padding: 5px 11px;
+        border-radius: 999px;
+      }
+
+      /* Hero */
+      .hero {
+        display: grid;
+        grid-template-columns: 1.25fr 0.75fr;
+        gap: 20px;
+        align-items: center;
+        margin-top: 18px;
+      }
+      .eyebrow {
+        font-size: 10.5px;
+        font-weight: 700;
+        letter-spacing: 0.15em;
+        text-transform: uppercase;
+        color: var(--accent);
+      }
+      h1 {
+        font-size: 46px;
+        line-height: 0.98;
+        font-weight: 400;
+        letter-spacing: -0.02em;
+        margin-top: 8px;
+      }
+      h1 em {
+        color: var(--accent);
+        font-style: italic;
+      }
+      .lead {
+        margin-top: 12px;
+        font-size: 13px;
+        line-height: 1.6;
+        color: var(--muted);
+      }
+      .tagline-box {
+        margin-top: 14px;
+        padding: 10px 14px;
+        background: var(--soft);
+        border-left: 3px solid var(--accent);
+        border-radius: 0 10px 10px 0;
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      /* Hero fanned phones */
+      .hero-phones {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+      }
+      .phone {
+        background: #141418;
+        padding: 4px;
+        border-radius: 20px;
+        box-shadow: 0 16px 34px -16px rgba(0, 0, 0, 0.38);
+      }
+      .phone img {
+        display: block;
+        width: 100%;
+        aspect-ratio: 9 / 19.2;
+        object-fit: cover;
+        object-position: top;
+        border-radius: 16px;
+      }
+      .phone.main {
+        width: 118px;
+      }
+      .phone.side {
+        width: 96px;
+        opacity: 0.96;
+      }
+
+      /* Stats strip */
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 10px;
+        margin-top: 20px;
+        padding: 14px 16px;
+        background: #111114;
+        color: #fff;
+        border-radius: 16px;
+      }
+      .stat-val {
+        font-family: "Instrument Serif", Georgia, serif;
+        font-size: 28px;
+        line-height: 1;
+        color: #ff8e61;
+      }
+      .stat-lbl {
+        margin-top: 4px;
+        font-size: 10px;
+        color: rgba(255, 255, 255, 0.72);
+        line-height: 1.3;
+      }
+
+      /* Two column sections */
+      .grid-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+        margin-top: 16px;
+      }
+      .card {
+        background: var(--soft);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 14px 16px;
+      }
+      .card h3 {
+        font-size: 14px;
+        font-weight: 700;
+        margin-bottom: 6px;
+        color: var(--ink);
+      }
+      .card p,
+      .card li {
+        font-size: 11.4px;
+        line-height: 1.55;
+        color: var(--muted);
+      }
+      .card ul {
+        padding-left: 15px;
+        margin-top: 4px;
+      }
+      .card li {
+        margin-bottom: 3px;
+      }
+
+      /* Brain 4-grid */
+      .section-title {
+        margin-top: 18px;
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+      }
+      .section-title h2 {
+        font-size: 24px;
+        font-weight: 400;
+      }
+      .section-title span {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--accent);
+      }
+
+      .brain-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 10px;
+        margin-top: 10px;
+      }
+      .brain-card {
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 11px 12px;
+        background: #fff;
+      }
+      .brain-num {
+        font-size: 10px;
+        font-weight: 700;
+        color: var(--accent);
+      }
+      .brain-card h4 {
+        font-size: 11.5px;
+        font-weight: 700;
+        margin-top: 4px;
+        line-height: 1.25;
+      }
+      .brain-card p {
+        font-size: 10.2px;
+        line-height: 1.45;
+        color: var(--muted);
+        margin-top: 5px;
+      }
+
+      /* Screenshots strip */
+      .screens-4 {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+        margin-top: 10px;
+      }
+      .screen-item {
+        text-align: center;
+      }
+      .screen-item .phone {
+        width: 100%;
+        padding: 3.5px;
+        border-radius: 16px;
+      }
+      .screen-item .phone img {
+        border-radius: 13px;
+      }
+      .screen-item strong {
+        display: block;
+        margin-top: 6px;
+        font-size: 10.8px;
+      }
+      .screen-item span {
+        display: block;
+        font-size: 9.8px;
+        color: var(--muted);
+        margin-top: 2px;
+      }
+
+      /* Founder band */
+      .founder {
+        display: grid;
+        grid-template-columns: 108px 1fr;
+        gap: 16px;
+        align-items: center;
+        margin-top: 16px;
+        padding: 14px 16px;
+        background: var(--soft);
+        border-radius: 16px;
+        border: 1px solid var(--line);
+      }
+      .founder img {
+        width: 108px;
+        height: 132px;
+        object-fit: cover;
+        object-position: top;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+      }
+      .founder h3 {
+        font-size: 17px;
+        font-weight: 700;
+      }
+      .founder .role {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--accent);
+        margin-top: 2px;
+      }
+      .founder p {
+        font-size: 11px;
+        line-height: 1.55;
+        color: var(--muted);
+        margin-top: 6px;
+      }
+
+      /* Pricing */
+      .plans {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+        margin-top: 10px;
+      }
+      .plan {
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 12px 13px;
+        background: #fff;
+      }
+      .plan.featured {
+        border: 1.5px solid var(--accent);
+        background: rgba(232, 84, 30, 0.03);
+      }
+      .plan-name {
+        font-size: 12.5px;
+        font-weight: 700;
+      }
+      .plan-price {
+        font-size: 22px;
+        font-weight: 800;
+        color: var(--ink);
+        margin-top: 2px;
+      }
+      .plan-price small {
+        font-size: 10px;
+        font-weight: 500;
+        color: var(--muted);
+      }
+      .plan p {
+        font-size: 10.2px;
+        line-height: 1.45;
+        color: var(--muted);
+        margin-top: 5px;
+      }
+
+      /* Footer / Contact */
+      .brochure-footer {
+        margin-top: 16px;
+        padding-top: 12px;
+        border-top: 1px solid var(--line);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 10.5px;
+        color: var(--muted);
+      }
+      .brochure-footer strong {
+        color: var(--ink);
+      }
+
+      .contact-box {
+        margin-top: 14px;
+        background: #111114;
+        color: #fff;
+        border-radius: 16px;
+        padding: 14px 18px;
+        display: grid;
+        grid-template-columns: 1.3fr 1fr;
+        gap: 14px;
+        align-items: center;
+      }
+      .contact-box h3 {
+        font-family: "Instrument Serif", Georgia, serif;
+        font-size: 24px;
+        font-weight: 400;
+      }
+      .contact-box p {
+        font-size: 11px;
+        color: rgba(255, 255, 255, 0.72);
+        margin-top: 3px;
+      }
+      .contact-details {
+        font-size: 11px;
+        line-height: 1.75;
+        text-align: right;
+      }
+      .contact-details strong {
+        color: #ff8e61;
+      }
+
+      @page {
+        size: A4 portrait;
+        margin: 0;
+      }
+
+      @media print {
+        * {
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+        }
+        body {
+          background: #fff;
+          padding: 0;
+          margin: 0;
+        }
+        .toolbar {
+          display: none !important;
+        }
+        .page {
+          margin: 0;
+          box-shadow: none;
+          page-break-after: always;
+          break-after: page;
+          width: 210mm;
+          height: 297mm;
+          overflow: hidden;
+        }
+        .page:last-child {
+          page-break-after: auto;
+          break-after: auto;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="toolbar">
+      <span><strong>Aqoonle Executive Brochure</strong> · 2-Page A4 (Print / Save as PDF)</span>
+      <button onclick="window.print()">Print / Save PDF</button>
+    </div>
+
+    <!-- PAGE 1: OVERVIEW & MASKAXDA AQOONLE -->
+    <section class="page">
+      <div>
+        <div class="brand-row">
+          <div class="brand">
+            <img src="/media/logo-light.png" alt="Aqoonle" />
+            <span class="brand-name">Aqoonle</span>
+          </div>
+          <span class="pill">EdTech · Somaliland &amp; Somalia</span>
+        </div>
+
+        <div class="hero">
+          <div>
+            <div class="eyebrow">Macallinka Dijitaalka ah ee Ardayda Soomaaliyeed</div>
+            <h1 class="serif">
+              Halka ardaygu<br /><em>ku fahmo</em> casharka.
+            </h1>
+            <p class="lead">
+              Aqoonle waa madal waxbarasho oo hal app ku kulminaysa buugaagta
+              manhajka rasmiga ah, AI sharaxaad bixiya oo casharka ku salaysan,
+              iyo tababarka imtixaannadii qaranka.
+            </p>
+            <div class="tagline-box">
+              “Baro <span style="color: var(--accent)">faham</span>, ha baran xafid.”
+            </div>
+          </div>
+
+          <div class="hero-phones">
+            <div class="phone side">
+              <img src="/media/screens/screen-25.jpg" alt="Books Library" />
+            </div>
+            <div class="phone main">
+              <img src="/media/screens/screen-18.jpg" alt="Ask Aqoonle Visual Search" />
+            </div>
+          </div>
+        </div>
+
+        <div class="stats">
+          <div>
+            <div class="stat-val">200,000</div>
+            <div class="stat-lbl">Hadafka ardayda (3–5 sano)</div>
+          </div>
+          <div>
+            <div class="stat-val">C7 – F4</div>
+            <div class="stat-lbl">Fasallada Class 7 ilaa Form 4</div>
+          </div>
+          <div>
+            <div class="stat-val">2</div>
+            <div class="stat-lbl">Manhaj oo kala saaran (Somaliland &amp; Federal)</div>
+          </div>
+          <div>
+            <div class="stat-val">2021–25</div>
+            <div class="stat-lbl">Imtixaannadii hore ee qaranka</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>Dhibaatada aan xallinayno</h3>
+            <ul>
+              <li>Arday badan ayaa dugsiga ka maqnaada ama soo daaha oo seega casharro muhiim ah.</li>
+              <li>Buugaagta manhajka, sharaxaadda, iyo imtixaannadii hore ma wada yaallaan hal meel.</li>
+              <li>Ardaydu waxay imtixaanka shahaadiga ah galaan iyagoo welwel ka qaba maaddooyinka aanay si buuxda u fahmin.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Xalka Aqoonle</h3>
+            <ul>
+              <li><strong>Akhri:</strong> Buugaagta manhajka oo app-ka dhexdiisa ku jira (offline ready).</li>
+              <li><strong>Weydii:</strong> AI Tutor Af-Soomaali, English &amp; Carabi ku jawaaba.</li>
+              <li><strong>Ku Tababaro:</strong> Imtixaannadii hore &amp; AI Exam Generator dhibco degdeg ah leh.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="section-title">
+          <h2 class="serif">Maskaxda Aqoonle — 4 Awoodood oo Isku Dhafan</h2>
+          <span>Multi-Layer AI</span>
+        </div>
+
+        <div class="brain-grid">
+          <div class="brain-card">
+            <div class="brain-num">01 · RAG ENGINE</div>
+            <h4>Qaybta Manhajka &amp; Imtixaannada</h4>
+            <p>Waxay ka baadhaa buugaagta rasmiga ah &amp; imtixaannadii hore iyadoo kala saaraysa manhajyada.</p>
+          </div>
+          <div class="brain-card">
+            <div class="brain-num">02 · VISION ENGINE</div>
+            <h4>Ask Aqoonle (Visual Search)</h4>
+            <p>Ardaygu wuxuu fartiisa ku wareejinayaa jaantuska buugga; AI-gu isla markiiba wuu sharaxayaa.</p>
+          </div>
+          <div class="brain-card">
+            <div class="brain-num">03 · REASONING</div>
+            <h4>Qaybta Aqoonta Guud</h4>
+            <p>Marka su’aashu ka baxsan tahay buugga, waxay u dirtaa engine-ka guud iyadoo si cad u sheegaysa.</p>
+          </div>
+          <div class="brain-card">
+            <div class="brain-num">04 · STUDY TOOLS</div>
+            <h4>Qalabyada Imtixaanka</h4>
+            <p>Waxay samaysaa imtixaanno waqtiyaysan, saxdaa jawaabaha, kuna hagtaa bogga saxda ah.</p>
+          </div>
+        </div>
+
+        <div class="section-title">
+          <h2 class="serif">Himilada &amp; Sida Guusha Loo Cabbirayo</h2>
+          <span>Vision &amp; Impact</span>
+        </div>
+
+        <div class="card" style="margin-top: 10px;">
+          <p>
+            <strong>Himilada (3–5 sano):</strong> In ardayda Soomaaliyeed meel kasta oo ay joogaan
+            la siiyo macallin dijitaal ah oo ay heli karaan markay u baahdaan, lana gaaro
+            <strong>200,000 oo arday</strong>.
+          </p>
+          <p style="margin-top: 6px;">
+            <strong>Cabirka Guusha:</strong> Tirada ardayda isticmaalaysa, joogtaynta akhriska
+            buugaagta &amp; casharrada, iyo horumarka diyaar-garowga imtixaannada.
+            <em>Tirooyinka kale ee isticmaalka waxaa si daacad ah loo soo bandhigayaa marka xog dhab ah la helo.</em>
+          </p>
+        </div>
+      </div>
+
+      <div class="brochure-footer">
+        <span><strong>Aqoonle</strong> · Bogga 1 / 2 · Live MVP (Google Play Testing)</span>
+        <span>com.zinson.aqoonle</span>
+      </div>
+    </section>
+
+    <!-- PAGE 2: PRODUCT, FOUNDER, MODEL & SPONSORSHIP -->
+    <section class="page">
+      <div>
+        <div class="brand-row">
+          <div class="brand">
+            <img src="/media/logo-light.png" alt="Aqoonle" />
+            <span class="brand-name">Aqoonle</span>
+          </div>
+          <span class="pill">Product &amp; Launch Overview</span>
+        </div>
+
+        <div class="section-title" style="margin-top: 16px;">
+          <h2 class="serif">Muqaallada Dhabta ah ee App-ka</h2>
+          <span>Live Working Product</span>
+        </div>
+
+        <div class="screens-4">
+          <div class="screen-item">
+            <div class="phone"><img src="/media/screens/screen-19.jpg" alt="Somali Explanation" /></div>
+            <strong>Sharaxaad Af-Soomaali</strong>
+            <span>Bogga 38 · Physics</span>
+          </div>
+          <div class="screen-item">
+            <div class="phone"><img src="/media/screens/screen-10.jpg" alt="Dark Mode Chat" /></div>
+            <strong>AI Chat (Dark Mode)</strong>
+            <span>Jawaabo habaysan</span>
+          </div>
+          <div class="screen-item">
+            <div class="phone"><img src="/media/screens/screen-15.jpg" alt="Past Exams" /></div>
+            <strong>Imtixaannadii Hore</strong>
+            <span>2021 – 2025</span>
+          </div>
+          <div class="screen-item">
+            <div class="phone"><img src="/media/screens/screen-14.jpg" alt="AI Exam Generator" /></div>
+            <strong>AI Exam Generator</strong>
+            <span>Imtixaan adiga kuu gaar ah</span>
+          </div>
+        </div>
+
+        <div class="section-title">
+          <h2 class="serif">Aasaasaha Aqoonle</h2>
+          <span>Founder Story</span>
+        </div>
+
+        <div class="founder">
+          <img src="/media/founder.jpg" alt="Xamze Maxamuud Cali" />
+          <div>
+            <h3>Xamze Maxamuud Cali (Zinson)</h3>
+            <div class="role">Aasaasaha Aqoonle · Arday Form Four ah · ICT &amp; AI Engineering</div>
+            <p>
+              Wuxuu bartay ICT, wuxuuna ku tababartaa barnaamij-samaynta, dhisidda mareegaha
+              iyo nidaamyada, social media agents, iyo AI engineering. Fikradda Aqoonle waxay
+              ka dhalatay waayo-aragnimo uu si dhow u arkay — ardayda dugsiga ka maqnaada ama
+              soo daaha ee seega casharrada, una baahan hal meel oo ay buugaagta manhajka,
+              sharaxaadda casharrada, iyo diyaar-garowga imtixaanka ka helaan.
+            </p>
+          </div>
+        </div>
+
+        <div class="section-title">
+          <h2 class="serif">Qaab-Ganacsi oo Ardayda u Qalma</h2>
+          <span>Local Payments</span>
+        </div>
+
+        <div class="plans">
+          <div class="plan">
+            <div class="plan-name">Starter</div>
+            <div class="plan-price">$0.50 <small>/ 7 maalmood</small></div>
+            <p>AI Study Chat + sawirro degdeg ah oo ardaygu su’aalaha ku soo dirsan karo.</p>
+          </div>
+          <div class="plan featured">
+            <div class="plan-name">Plus · Ugu Caansan</div>
+            <div class="plan-price">$2.00 <small>/ 30 maalmood</small></div>
+            <p>Chat + Ask Aqoonle gudaha buugaagta manhajka iyo imtixaannadii hore.</p>
+          </div>
+          <div class="plan">
+            <div class="plan-name">Pro</div>
+            <div class="plan-price">$5.00 <small>/ 30 maalmood</small></div>
+            <p>Model tayo &amp; caqli sare leh, mudnaanta koowaad, iyo dhammaan adeegyada.</p>
+          </div>
+        </div>
+        <p style="font-size: 10.2px; color: var(--muted); margin-top: 6px; text-align: center;">
+          Hababka lacag-bixinta maxalliga ah: <strong>Zaad · eDahab · EVC Plus</strong>
+        </p>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>Dhismaha Farsamo &amp; Amniga</h3>
+            <ul>
+              <li><strong>App:</strong> Flutter (Android &amp; iOS codebase midaysan).</li>
+              <li><strong>Backend:</strong> FastAPI + Hostinger MySQL + Qdrant Cloud + Cloudflare R2.</li>
+              <li><strong>Amni:</strong> 4-digit Liquid Glass App Lock, zero client secrets, Export JSON &amp; Account Deletion.</li>
+              <li><strong>Da’da:</strong> 18+ Policy, Privacy Policy &amp; Terms of Use diyaar ah.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Sababta Jaamacaddu u Taageeri Karto Bandhigga</h3>
+            <ul>
+              <li><strong>Hal-abuur dhallinyaro:</strong> Dhiirrigelinta arday waxbarashada xal u sameeyay.</li>
+              <li><strong>Saamayn waxbarasho:</strong> Kobcinta fahamka &amp; diyaar-garowga imtixaannada.</li>
+              <li><strong>Sumcad &amp; Iskaashi:</strong> Maal-gelinta xafladda soo bandhigista &amp; tijaabada aqoonyahannada.</li>
+              <li><strong>Fursad cilmi-baaris:</strong> Qiimaynta tayada waxbarashada dijitaalka ah.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="contact-box">
+          <div>
+            <h3>Aan wada shaqayno.</h3>
+            <p>
+              La xidhiidh aasaasaha si aad u hesho live demo, faahfaahin dheeraad ah,
+              ama iskaashiga xafladda soo bandhigista Aqoonle.
+            </p>
+          </div>
+          <div class="contact-details">
+            <div><strong>Partners / Investors:</strong> +252 63 793 0329</div>
+            <div><strong>Email:</strong> zinsonhamze@gmail.com</div>
+            <div><strong>Support:</strong> +252 65 911 9779 · aqoonlea@gmail.com</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="brochure-footer">
+        <span><strong>Social:</strong> TikTok @aqoonle.ai · Daahqaad @aqoonle_ai · YouTube @aqoonle · Facebook</span>
+        <span>Bogga 2 / 2 · © 2026 Aqoonle</span>
+      </div>
+    </section>
+  </body>
+</html>
