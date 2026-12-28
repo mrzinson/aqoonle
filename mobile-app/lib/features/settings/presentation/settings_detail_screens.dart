@@ -22,8 +22,8 @@ import '../../../../shared/widgets/ios_grouped_card.dart';
 import '../../billing/data/billing_api_service.dart';
 import '../../billing/domain/billing_models.dart';
 import '../../billing/presentation/billing_provider.dart';
+import '../../billing/presentation/checkout_screen.dart';
 import '../../billing/presentation/widgets/mastercard_plan_card.dart';
-import '../../billing/presentation/widgets/payment_checkout_sheet.dart';
 import '../../catalog/data/catalog_api_service.dart';
 import '../../catalog/data/download_manager.dart';
 import '../../chat/data/chat_api_service.dart';
@@ -203,13 +203,22 @@ class BillingScreen extends ConsumerStatefulWidget {
 
 class _BillingScreenState extends ConsumerState<BillingScreen> {
   bool _refreshing = false;
+  late final PageController _pageController;
+  int _activeCardIndex = 1; // Default highlight on Plus (index 1)
 
   @override
   void initState() {
     super.initState();
+    _pageController = PageController(viewportFraction: 0.88, initialPage: 1);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(billingProvider.notifier).refresh();
     });
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
   }
 
   Future<void> _refreshStatus() async {
@@ -239,6 +248,64 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     }
   }
 
+  Widget _compareRow(
+    BuildContext context,
+    String label,
+    String starter,
+    String plus,
+    String pro, {
+    bool isHeader = false,
+  }) {
+    final accent = AppColors.primary(context);
+    final style = TextStyle(
+      fontSize: isHeader ? 11.5 : 12.5,
+      fontWeight: isHeader ? FontWeight.w700 : FontWeight.w500,
+      color: isHeader
+          ? AppColors.secondaryLabel(context)
+          : AppColors.label(context),
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: AppColors.separator(context),
+            width: 0.5,
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(flex: 3, child: Text(label, style: style)),
+          Expanded(
+              child: Text(starter, style: style, textAlign: TextAlign.center)),
+          Expanded(
+            child: Text(
+              plus,
+              style: style.copyWith(
+                color: plus == '✓' ? AppColors.success : style.color,
+                fontWeight: plus == '✓' ? FontWeight.w700 : style.fontWeight,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ),
+          Expanded(
+            child: Text(
+              pro,
+              style: style.copyWith(
+                color: pro == '✓' || pro == 'Pro' || pro == 'Full'
+                    ? accent
+                    : style.color,
+                fontWeight: !isHeader ? FontWeight.w700 : style.fontWeight,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final billing = ref.watch(billingProvider);
@@ -264,39 +331,99 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: AppSpacing.s8),
           child: Text(
-            'DOORO QORSHAYAASHA AQOONLE',
+            'DOORO QORSHAYAASHA AQOONLE (SWIPE)',
             style: AppTypography.caption(context),
           ),
         ),
 
-        for (final plan in BillingApiService.plans) ...[
-          _PlanOptionCard(
-            plan: plan,
-            isCurrent: billing.plan == plan.id && billing.isActive,
-            isDowngradeLocked:
-                billing.isActive && _planRank(plan.id) < currentRank,
-            activePlanName: billing.planName,
-            accent: accent,
-            onSelect: () async {
-              final created = await showPaymentCheckoutSheet(
-                context: context,
-                plan: plan,
+        // Horizontal Swipeable Plan Cards
+        SizedBox(
+          height: 310,
+          child: PageView.builder(
+            controller: _pageController,
+            itemCount: BillingApiService.plans.length,
+            onPageChanged: (idx) => setState(() => _activeCardIndex = idx),
+            itemBuilder: (ctx, index) {
+              final plan = BillingApiService.plans[index];
+              final isSelected = index == _activeCardIndex;
+              return AnimatedScale(
+                scale: isSelected ? 1.0 : 0.94,
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOut,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: _PlanOptionCard(
+                    plan: plan,
+                    isCurrent: billing.plan == plan.id && billing.isActive,
+                    isDowngradeLocked:
+                        billing.isActive && _planRank(plan.id) < currentRank,
+                    activePlanName: billing.planName,
+                    accent: accent,
+                    onSelect: () async {
+                      final created =
+                          await Navigator.of(context).push<PaymentRequestModel>(
+                        CupertinoPageRoute(
+                          builder: (_) => CheckoutScreen(plan: plan),
+                        ),
+                      );
+                      if (created != null && mounted) {
+                        await _refreshStatus();
+                      }
+                    },
+                  ),
+                ),
               );
-              if (created != null && mounted) {
-                await _refreshStatus();
-              }
             },
           ),
-          const SizedBox(height: AppSpacing.s12),
-        ],
+        ),
+        const SizedBox(height: 10),
+        // Page indicator dots
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: List.generate(BillingApiService.plans.length, (i) {
+            final active = i == _activeCardIndex;
+            return AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              margin: const EdgeInsets.symmetric(horizontal: 4),
+              width: active ? 22 : 7,
+              height: 7,
+              decoration: BoxDecoration(
+                color: active ? accent : AppColors.separator(context),
+                borderRadius: BorderRadius.circular(4),
+              ),
+            );
+          }),
+        ),
+        const SizedBox(height: AppSpacing.s20),
+        // Clean Feature Comparison Table
+        IosCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('ISBARBARDHIGGA QORSHAYAASHA',
+                  style: AppTypography.caption(context)),
+              const SizedBox(height: 10),
+              _compareRow(context, 'Astaanta', 'Starter', 'Plus', 'Pro',
+                  isHeader: true),
+              _compareRow(context, 'Xayaysiin La’aan', '—', '✓', '✓'),
+              _compareRow(context, 'AI Chat + Sawir', '✓', '✓', '✓'),
+              _compareRow(context, 'Books & Exams', '—', '✓', '✓'),
+              _compareRow(context, 'Ask Aqoonle', '—', '✓', '✓'),
+              _compareRow(context, 'Study Coach', 'Basic', '✓', 'Full'),
+              _compareRow(context, 'AI Model', 'Std', 'Std', 'Pro'),
+              _compareRow(context, 'Muddada', '7d', '30d', '45d'),
+            ],
+          ),
+        ),
 
-        const SizedBox(height: AppSpacing.s8),
+        const SizedBox(height: AppSpacing.s16),
         const IosGroupedSection(
-          header: 'ACCEPTED MOBILE MONEY',
+          header: 'ACCEPTED PAYMENTS',
           children: [
             _StaticInfoRow(label: 'Zaad (USD & SL.Sh)', value: '637930329'),
             _StaticInfoRow(label: 'eDahab (USD & SL.Sh)', value: '659119779'),
             _StaticInfoRow(label: 'EVC Plus (USD)', value: '637930329'),
+            _StaticInfoRow(label: 'Visa / Mastercard', value: 'Coming Soon'),
           ],
         ),
       ],

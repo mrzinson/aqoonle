@@ -24,7 +24,7 @@ class BillingServiceTests(unittest.TestCase):
 
         recv, usd, local, ussd = compute_ussd_and_amount("pro", "edahab", "USD")
         self.assertEqual(recv, "659119779")
-        self.assertEqual(ussd, "*110*659119779*5#")
+        self.assertEqual(ussd, "*110*659119779*5.99#")
 
         recv, usd, local, ussd = compute_ussd_and_amount("plus", "edahab", "SLSH")
         self.assertEqual(local, 28000.0)
@@ -32,7 +32,7 @@ class BillingServiceTests(unittest.TestCase):
 
         recv, usd, local, ussd = compute_ussd_and_amount("pro", "evc_plus", "USD")
         self.assertEqual(recv, "637930329")
-        self.assertEqual(ussd, "*712*637930329*5#")
+        self.assertEqual(ussd, "*712*637930329*5.99#")
 
         with self.assertRaises(ValueError):
             compute_ussd_and_amount("starter", "evc_plus", "SLSH")

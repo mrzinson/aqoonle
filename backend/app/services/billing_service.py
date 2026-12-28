@@ -39,9 +39,9 @@ PLANS: dict[str, dict[str, Any]] = {
     },
     "pro": {
         "name": "Pro",
-        "price_usd": 5.00,
-        "duration_days": 30,
-        "internal_budget_usd": 0.50,  # 10% internal cost cap (90% margin)
+        "price_usd": 5.99,
+        "duration_days": 45,
+        "internal_budget_usd": 0.60,  # 10% internal cost cap (90% margin)
         "can_use_ask_ai": True,
         "can_use_images": True,
         "model_tier": "pro",
