@@ -393,88 +393,146 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                 ),
                 const SizedBox(height: AppSpacing.s16),
 
-                // Smooth Liquid-Glass Horizontal Carousel with clear side-card peek
+                // Smooth Liquid-Glass Horizontal Carousel with ambient aura & 3D swipe motion
                 SizedBox(
-                  height: 486,
-                  child: AnimatedBuilder(
-                    animation: _pageController,
-                    builder: (context, _) {
-                      return PageView.builder(
-                        controller: _pageController,
-                        physics: const BouncingScrollPhysics(),
-                        itemCount: BillingApiService.plans.length,
-                        clipBehavior: Clip.none,
-                        onPageChanged: (idx) {
-                          HapticFeedback.selectionClick();
-                          setState(() => _activeCardIndex = idx);
-                        },
-                        itemBuilder: (ctx, index) {
-                          final plan = BillingApiService.plans[index];
-                          double page = _activeCardIndex.toDouble();
-                          if (_pageController.hasClients &&
-                              _pageController.position.haveDimensions) {
-                            page = _pageController.page ?? page;
-                          }
-                          final dist = (page - index).abs().clamp(0.0, 1.0);
-                          final eased = Curves.easeOut.transform(dist);
-                          final scale = 1.0 - (eased * 0.08);
-                          final liftY = eased * 8.0;
-                          final opacity = 1.0 - (eased * 0.16);
+                  height: 492,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      // Soft ambient Liquid-Glass glow behind the focused card
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: AnimatedContainer(
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 350),
+                            curve: Curves.easeOutCubic,
+                            decoration: BoxDecoration(
+                              gradient: RadialGradient(
+                                center: Alignment.center,
+                                radius: 0.72,
+                                colors: [
+                                  accent.withValues(
+                                    alpha: AppColors.isDark(context)
+                                        ? (_activeCardIndex == 2
+                                            ? 0.16
+                                            : _activeCardIndex == 1
+                                                ? 0.12
+                                                : 0.08)
+                                        : (_activeCardIndex == 2
+                                            ? 0.09
+                                            : _activeCardIndex == 1
+                                                ? 0.07
+                                                : 0.045),
+                                  ),
+                                  CupertinoColors.transparent,
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      AnimatedBuilder(
+                        animation: _pageController,
+                        builder: (context, _) {
+                          final reduceMotion =
+                              MediaQuery.disableAnimationsOf(context);
+                          return PageView.builder(
+                            controller: _pageController,
+                            physics: const BouncingScrollPhysics(),
+                            itemCount: BillingApiService.plans.length,
+                            clipBehavior: Clip.none,
+                            onPageChanged: (idx) {
+                              HapticFeedback.selectionClick();
+                              setState(() => _activeCardIndex = idx);
+                            },
+                            itemBuilder: (ctx, index) {
+                              final plan = BillingApiService.plans[index];
+                              double page = _activeCardIndex.toDouble();
+                              if (_pageController.hasClients &&
+                                  _pageController.position.haveDimensions) {
+                                page = _pageController.page ?? page;
+                              }
+                              final delta = (page - index).clamp(-1.0, 1.0);
+                              final dist = delta.abs();
+                              final eased = Curves.easeOutCubic.transform(dist);
+                              final scale =
+                                  reduceMotion ? 1.0 : 1.0 - (eased * 0.07);
+                              final liftY = reduceMotion ? 0.0 : eased * 10.0;
+                              final tiltY = reduceMotion ? 0.0 : delta * 0.055;
+                              final opacity = 1.0 - (eased * 0.14);
 
-                          return Transform.translate(
-                            offset: Offset(0, liftY),
-                            child: Transform.scale(
-                              scale: scale,
-                              alignment: Alignment.center,
-                              child: Opacity(
-                                opacity: opacity,
-                                child: Padding(
-                                  padding:
-                                      const EdgeInsets.symmetric(horizontal: 5),
-                                  child: GestureDetector(
-                                    behavior: HitTestBehavior.translucent,
-                                    onTap: index == _activeCardIndex
-                                        ? null
-                                        : () => _pageController.animateToPage(
-                                              index,
-                                              duration: const Duration(
-                                                  milliseconds: 360),
-                                              curve: Curves.easeOutCubic,
-                                            ),
-                                    child: _PlanOptionCard(
-                                      plan: plan,
-                                      features: _featuresForPlan(plan.id),
-                                      isActiveCenter: index == _activeCardIndex,
-                                      isCurrent: billing.plan == plan.id &&
-                                          billing.isActive,
-                                      isDowngradeLocked: billing.isActive &&
-                                          _planRank(plan.id) < currentRank,
-                                      activePlanName: billing.planName,
-                                      accent: accent,
-                                      onSelect: () async {
-                                        final created =
-                                            await Navigator.of(context)
-                                                .push<PaymentRequestModel>(
-                                          CupertinoPageRoute(
-                                            builder: (_) => CheckoutScreen(
-                                              plan: plan,
-                                              slshRate: billing.slshRate,
-                                            ),
+                              return Transform.translate(
+                                offset: Offset(0, liftY),
+                                child: Transform.scale(
+                                  scale: scale,
+                                  alignment: Alignment.center,
+                                  child: Transform(
+                                    alignment: Alignment.center,
+                                    transform: Matrix4.identity()
+                                      ..setEntry(3, 2, 0.001)
+                                      ..rotateY(tiltY),
+                                    child: Opacity(
+                                      opacity: opacity,
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                        ),
+                                        child: GestureDetector(
+                                          behavior: HitTestBehavior.translucent,
+                                          onTap: index == _activeCardIndex
+                                              ? null
+                                              : () =>
+                                                  _pageController.animateToPage(
+                                                    index,
+                                                    duration: const Duration(
+                                                      milliseconds: 360,
+                                                    ),
+                                                    curve: Curves.easeOutCubic,
+                                                  ),
+                                          child: _PlanOptionCard(
+                                            plan: plan,
+                                            features: _featuresForPlan(plan.id),
+                                            isActiveCenter:
+                                                index == _activeCardIndex,
+                                            isCurrent:
+                                                billing.plan == plan.id &&
+                                                    billing.isActive,
+                                            isDowngradeLocked:
+                                                billing.isActive &&
+                                                    _planRank(plan.id) <
+                                                        currentRank,
+                                            activePlanName: billing.planName,
+                                            accent: accent,
+                                            onSelect: () async {
+                                              HapticFeedback.lightImpact();
+                                              final created = await Navigator
+                                                      .of(context)
+                                                  .push<PaymentRequestModel>(
+                                                CupertinoPageRoute(
+                                                  builder: (_) =>
+                                                      CheckoutScreen(
+                                                    plan: plan,
+                                                    slshRate: billing.slshRate,
+                                                  ),
+                                                ),
+                                              );
+                                              if (created != null && mounted) {
+                                                await _refreshStatus();
+                                              }
+                                            },
                                           ),
-                                        );
-                                        if (created != null && mounted) {
-                                          await _refreshStatus();
-                                        }
-                                      },
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            ),
+                              );
+                            },
                           );
                         },
-                      );
-                    },
+                      ),
+                    ],
                   ),
                 ),
 
@@ -665,7 +723,7 @@ class _PlanSwitcherPill extends StatelessWidget {
             border: Border.all(
               color: isDark
                   ? CupertinoColors.white.withValues(alpha: 0.16)
-                  : AppColors.separator(context).withValues(alpha: 0.65),
+                  : CupertinoColors.black.withValues(alpha: 0.08),
               width: 0.7,
             ),
             boxShadow: [
@@ -751,8 +809,8 @@ class _PlanSwitcherPill extends StatelessWidget {
                                 Container(
                                   width: 6,
                                   height: 6,
-                                  decoration: const BoxDecoration(
-                                    color: AppColors.success,
+                                  decoration: BoxDecoration(
+                                    color: accent,
                                     shape: BoxShape.circle,
                                   ),
                                 ),
@@ -816,18 +874,23 @@ class _PlanOptionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = AppColors.isDark(context);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final animDuration =
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 280);
     final isPlus = plan.id == 'plus';
     final isPro = plan.id == 'pro';
     final badgeText = isCurrent
         ? 'Active'
-        : (isPro ? 'Save 20%' : (isPlus ? 'Popular' : null));
+        : (isPro ? 'Save 20%' : (isPlus ? 'Popular' : '7-Day Pass'));
     final originalPrice = isPro ? '\$7.50' : null;
 
-    final borderColor = (isCurrent || (isActiveCenter && (isPlus || isPro)))
-        ? accent.withValues(alpha: isCurrent ? 0.88 : 0.56)
-        : (isDark
-            ? CupertinoColors.white.withValues(alpha: 0.20)
-            : AppColors.separator(context).withValues(alpha: 0.75));
+    final borderColor = isCurrent
+        ? accent.withValues(alpha: 0.78)
+        : isActiveCenter
+            ? accent.withValues(alpha: isDark ? 0.48 : 0.28)
+            : (isDark
+                ? CupertinoColors.white.withValues(alpha: 0.14)
+                : CupertinoColors.black.withValues(alpha: 0.06));
 
     final periodLines = plan.id == 'starter'
         ? 'per 7 days\none-time pass'
@@ -835,247 +898,380 @@ class _PlanOptionCard extends StatelessWidget {
             ? 'per 30 days\n100% ad-free'
             : 'per 45 days\n100% ad-free';
 
-    return Container(
+    return AnimatedContainer(
+      duration: animDuration,
+      curve: Curves.easeOutCubic,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
+        borderRadius: BorderRadius.circular(28),
         boxShadow: [
           BoxShadow(
-            color: (isActiveCenter && (isPro || isPlus)
-                    ? accent
-                    : CupertinoColors.black)
-                .withValues(
+            color: CupertinoColors.black.withValues(
               alpha: isActiveCenter
-                  ? (isDark ? 0.24 : 0.14)
-                  : (isDark ? 0.16 : 0.06),
+                  ? (isDark ? 0.34 : 0.08)
+                  : (isDark ? 0.18 : 0.03),
             ),
-            blurRadius: isActiveCenter ? 28 : 16,
-            offset: Offset(0, isActiveCenter ? 14 : 6),
+            blurRadius: isActiveCenter ? 28 : 12,
+            offset: Offset(0, isActiveCenter ? 14 : 5),
           ),
+          if (isActiveCenter)
+            BoxShadow(
+              color: accent.withValues(
+                alpha: isDark
+                    ? (isPlus || isPro ? 0.16 : 0.09)
+                    : (isPlus || isPro ? 0.12 : 0.06),
+              ),
+              blurRadius: 32,
+              spreadRadius: -4,
+              offset: const Offset(0, 12),
+            ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(26),
+        borderRadius: BorderRadius.circular(28),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+          child: AnimatedContainer(
+            duration: animDuration,
+            curve: Curves.easeOutCubic,
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: isDark
                     ? [
-                        const Color(0xFF202026).withValues(alpha: 0.88),
-                        const Color(0xFF141418).withValues(alpha: 0.94),
+                        isActiveCenter
+                            ? Color.lerp(
+                                const Color(0xFF22222A),
+                                accent,
+                                0.08,
+                              )!
+                                .withValues(alpha: 0.90)
+                            : const Color(0xFF1D1D23).withValues(alpha: 0.86),
+                        const Color(0xFF121216).withValues(alpha: 0.95),
                       ]
                     : [
-                        CupertinoColors.white.withValues(alpha: 0.92),
-                        const Color(0xFFF9F6F4).withValues(alpha: 0.86),
+                        CupertinoColors.white.withValues(alpha: 0.96),
+                        isActiveCenter
+                            ? Color.lerp(
+                                const Color(0xFFFAF8F6),
+                                accent,
+                                0.045,
+                              )!
+                                .withValues(alpha: 0.92)
+                            : const Color(0xFFF6F4F2).withValues(alpha: 0.88),
                       ],
               ),
-              borderRadius: BorderRadius.circular(26),
+              borderRadius: BorderRadius.circular(28),
               border: Border.all(
                 color: borderColor,
-                width: isCurrent ? 1.5 : 1.0,
+                width: isCurrent ? 1.4 : (isActiveCenter ? 1.0 : 0.7),
               ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Stack(
+              fit: StackFit.expand,
               children: [
-                // Header: Plan Name + subtle pill badge
-                Row(
-                  children: [
-                    Text(
-                      plan.name,
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.4,
-                        color: AppColors.label(context),
+                // Top Liquid Glass specular sheen highlight
+                Positioned(
+                  top: 0,
+                  left: 24,
+                  right: 24,
+                  child: Container(
+                    height: 1.0,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          CupertinoColors.transparent,
+                          CupertinoColors.white.withValues(
+                            alpha: isDark ? 0.24 : 0.95,
+                          ),
+                          CupertinoColors.transparent,
+                        ],
                       ),
                     ),
-                    if (badgeText != null) ...[
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 3.5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isCurrent
-                              ? AppColors.success.withValues(alpha: 0.14)
-                              : accent.withValues(alpha: 0.14),
-                          borderRadius:
-                              BorderRadius.circular(AppSpacing.radiusPill),
-                          border: Border.all(
-                            color: isCurrent
-                                ? AppColors.success.withValues(alpha: 0.5)
-                                : accent.withValues(alpha: 0.4),
-                            width: 0.7,
-                          ),
-                        ),
-                        child: Text(
-                          badgeText,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: isCurrent ? AppColors.success : accent,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  plan.id == 'starter'
-                      ? 'Ardayda bilowga ah ee chat-ka u baahan'
-                      : plan.id == 'plus'
-                          ? 'Qorshaha dhammaystiran ee waxbarashada'
-                          : '45 maalmood · Awoodda ugu sareysa',
-                  style: AppTypography.footnote(context).copyWith(
-                    color: AppColors.secondaryLabel(context),
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 12),
-
-                // Big editorial price + optional strikethrough discount + stacked period
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    if (originalPrice != null) ...[
-                      Text(
-                        originalPrice,
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.tertiaryLabel(context),
-                          decoration: TextDecoration.lineThrough,
-                        ),
-                      ),
-                      const SizedBox(width: 7),
-                    ],
-                    Text(
-                      '\$${plan.priceUsd.toStringAsFixed(2)}',
-                      style: TextStyle(
-                        fontSize: 38,
-                        fontWeight: FontWeight.w800,
-                        height: 1.0,
-                        letterSpacing: -1.2,
-                        color: AppColors.label(context),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Text(
-                      periodLines,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        height: 1.3,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.secondaryLabel(context),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-
-                // Pill CTA button matching Aqoonle design tokens
-                SizedBox(
-                  width: double.infinity,
-                  child: isDowngradeLocked
-                      ? IosSecondaryButton(
-                          label: 'Waxaad ku jirtaa $activePlanName',
-                          onPressed: null,
-                        )
-                      : isActiveCenter
-                          ? IosPrimaryButton(
-                              label: isCurrent
-                                  ? 'Cusboonaysii ${plan.name}'
-                                  : 'Get ${plan.name}',
-                              onPressed: onSelect,
-                            )
-                          : IosSecondaryButton(
-                              label: isCurrent
-                                  ? 'Cusboonaysii ${plan.name}'
-                                  : 'Get ${plan.name}',
-                              onPressed: onSelect,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Header: Plan Name + unified Aqoonle accent pill badge
+                      Row(
+                        children: [
+                          Text(
+                            plan.name,
+                            style: TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.4,
+                              color: AppColors.label(context),
                             ),
-                ),
-                const SizedBox(height: 7),
-                Center(
-                  child: Text(
-                    'Hal arday oo keliya · Wax is-cusboonaysiin ah malaha',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      color: AppColors.tertiaryLabel(context),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Container(
-                  height: 0.7,
-                  color: AppColors.separator(context),
-                ),
-                const SizedBox(height: 10),
+                          ),
+                          const Spacer(),
+                          AnimatedContainer(
+                            duration: animDuration,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: (isActiveCenter ||
+                                      isCurrent ||
+                                      isPlus ||
+                                      isPro)
+                                  ? accent.withValues(
+                                      alpha: isActiveCenter ? 0.14 : 0.08,
+                                    )
+                                  : AppColors.background(context),
+                              borderRadius: BorderRadius.circular(
+                                AppSpacing.radiusPill,
+                              ),
+                              border: Border.all(
+                                color: (isActiveCenter ||
+                                        isCurrent ||
+                                        isPlus ||
+                                        isPro)
+                                    ? accent.withValues(
+                                        alpha: isActiveCenter ? 0.36 : 0.18,
+                                      )
+                                    : AppColors.separator(context),
+                                width: 0.7,
+                              ),
+                            ),
+                            child: Text(
+                              badgeText,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: (isActiveCenter ||
+                                        isCurrent ||
+                                        isPlus ||
+                                        isPro)
+                                    ? accent
+                                    : AppColors.secondaryLabel(context),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        plan.id == 'starter'
+                            ? 'Ardayda bilowga ah ee chat-ka u baahan'
+                            : plan.id == 'plus'
+                                ? 'Qorshaha dhammaystiran ee waxbarashada'
+                                : '45 maalmood · Awoodda ugu sareysa',
+                        style: AppTypography.footnote(context).copyWith(
+                          color: AppColors.secondaryLabel(context),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 12),
 
-                // Full inline checklist with checkmarks & X icons directly inside the card
-                Expanded(
-                  child: SingleChildScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        for (final item in features)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 7.5),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  item.included
-                                      ? CupertinoIcons.checkmark_circle_fill
-                                      : CupertinoIcons.xmark_circle_fill,
-                                  size: 16,
-                                  color: item.included
-                                      ? (isPlus || isPro
-                                          ? accent
-                                          : AppColors.success)
-                                      : AppColors.tertiaryLabel(context)
-                                          .withValues(alpha: 0.55),
+                      // Animated editorial price + optional strikethrough + stacked period
+                      AnimatedScale(
+                        scale:
+                            reduceMotion ? 1.0 : (isActiveCenter ? 1.0 : 0.96),
+                        alignment: Alignment.centerLeft,
+                        duration: animDuration,
+                        curve: Curves.easeOutCubic,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            if (originalPrice != null) ...[
+                              Text(
+                                originalPrice,
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.tertiaryLabel(context),
+                                  decoration: TextDecoration.lineThrough,
                                 ),
-                                const SizedBox(width: 9),
-                                Expanded(
-                                  child: Text(
-                                    item.label,
-                                    style: TextStyle(
-                                      fontSize: 12.8,
-                                      fontWeight: item.included
-                                          ? FontWeight.w500
-                                          : FontWeight.w400,
-                                      color: item.included
-                                          ? AppColors.label(context)
-                                          : AppColors.tertiaryLabel(context),
-                                      decoration: item.included
-                                          ? null
-                                          : TextDecoration.lineThrough,
+                              ),
+                              const SizedBox(width: 7),
+                            ],
+                            Text(
+                              '\$${plan.priceUsd.toStringAsFixed(2)}',
+                              style: TextStyle(
+                                fontSize: 38,
+                                fontWeight: FontWeight.w800,
+                                height: 1.0,
+                                letterSpacing: -1.2,
+                                color: AppColors.label(context),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              periodLines,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                height: 1.3,
+                                fontWeight: FontWeight.w500,
+                                color: AppColors.secondaryLabel(context),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Smoothly animated Pill CTA button
+                      SizedBox(
+                        width: double.infinity,
+                        child: AnimatedSwitcher(
+                          duration: reduceMotion
+                              ? Duration.zero
+                              : const Duration(milliseconds: 220),
+                          switchInCurve: Curves.easeOut,
+                          switchOutCurve: Curves.easeIn,
+                          child: isDowngradeLocked
+                              ? IosSecondaryButton(
+                                  key: const ValueKey('locked'),
+                                  label: 'Waxaad ku jirtaa $activePlanName',
+                                  onPressed: null,
+                                )
+                              : isActiveCenter
+                                  ? IosPrimaryButton(
+                                      key: ValueKey('primary_${plan.id}'),
+                                      label: isCurrent
+                                          ? 'Cusboonaysii ${plan.name}'
+                                          : 'Get ${plan.name}',
+                                      onPressed: onSelect,
+                                    )
+                                  : IosSecondaryButton(
+                                      key: ValueKey('secondary_${plan.id}'),
+                                      label: isCurrent
+                                          ? 'Cusboonaysii ${plan.name}'
+                                          : 'Get ${plan.name}',
+                                      onPressed: onSelect,
                                     ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(height: 7),
+                      Center(
+                        child: Text(
+                          'Hal arday oo keliya · Wax is-cusboonaysiin ah malaha',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            color: AppColors.tertiaryLabel(context),
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Container(
+                        height: 0.7,
+                        color: AppColors.separator(context)
+                            .withValues(alpha: 0.45),
+                      ),
+                      const SizedBox(height: 10),
+
+                      // Clean unified Aqoonle-colored checklist (no stray green, no heavy strikethrough)
+                      Expanded(
+                        child: AnimatedOpacity(
+                          duration: animDuration,
+                          opacity: isActiveCenter ? 1.0 : 0.72,
+                          child: SingleChildScrollView(
+                            physics: const BouncingScrollPhysics(),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                for (var i = 0; i < features.length; i++)
+                                  _AnimatedPlanFeatureRow(
+                                    item: features[i],
+                                    accent: accent,
+                                    isActiveCenter: isActiveCenter,
+                                    index: i,
+                                    reduceMotion: reduceMotion,
                                   ),
-                                ),
                               ],
                             ),
                           ),
-                      ],
-                    ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AnimatedPlanFeatureRow extends StatelessWidget {
+  final _PlanFeatureItem item;
+  final Color accent;
+  final bool isActiveCenter;
+  final int index;
+  final bool reduceMotion;
+
+  const _AnimatedPlanFeatureRow({
+    required this.item,
+    required this.accent,
+    required this.isActiveCenter,
+    required this.index,
+    required this.reduceMotion,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = reduceMotion
+        ? Duration.zero
+        : Duration(milliseconds: 220 + (index * 22).clamp(0, 180));
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 7.5),
+      child: AnimatedOpacity(
+        duration: duration,
+        curve: Curves.easeOut,
+        opacity: item.included ? 1.0 : (isActiveCenter ? 0.62 : 0.46),
+        child: Row(
+          children: [
+            AnimatedContainer(
+              duration: duration,
+              curve: Curves.easeOutCubic,
+              width: 18,
+              height: 18,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: item.included
+                    ? accent.withValues(alpha: isActiveCenter ? 0.16 : 0.10)
+                    : AppColors.tertiaryLabel(context).withValues(alpha: 0.10),
+              ),
+              child: Center(
+                child: Icon(
+                  item.included
+                      ? CupertinoIcons.checkmark_alt
+                      : CupertinoIcons.minus,
+                  size: 11.5,
+                  color: item.included
+                      ? accent
+                      : AppColors.tertiaryLabel(context)
+                          .withValues(alpha: 0.65),
+                ),
+              ),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Text(
+                item.label,
+                style: TextStyle(
+                  fontSize: 12.8,
+                  fontWeight: item.included ? FontWeight.w500 : FontWeight.w400,
+                  color: item.included
+                      ? AppColors.label(context)
+                      : AppColors.tertiaryLabel(context),
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
         ),
       ),
     );
