@@ -209,6 +209,103 @@ def run_audit(settings) -> None:
             print(f"    - Exam #{item[0]} ({item[2]} G{item[3]}): {item[1]} ({item[4]})")
 
 
+def _optimize_with_pikepdf_pillow(
+    raw_bytes: bytes,
+    *,
+    max_image_dim: int = 1280,
+    jpeg_quality: int = 76,
+) -> tuple[bytes, int, bool]:
+    """
+    Downsamples oversized PDF images with Pillow + pikepdf and linearizes (Fast Web View).
+    Preserves vector text, SMask transparency, and exact 1:1 page order.
+    """
+    import pikepdf
+    from PIL import Image
+
+    seen_xrefs: set[tuple[int, int]] = set()
+    images_optimized = 0
+    with pikepdf.open(io.BytesIO(raw_bytes)) as pdf:
+        page_count = len(pdf.pages)
+        if page_count <= 0:
+            raise ValueError("PDF has zero pages.")
+
+        for page in pdf.pages:
+            for _, raw_obj in list(page.get_images().items()):
+                try:
+                    if not isinstance(raw_obj, pikepdf.Stream):
+                        continue
+                    objgen = raw_obj.objgen
+                    if objgen in seen_xrefs:
+                        continue
+                    seen_xrefs.add(objgen)
+
+                    # Skip stencil masks or images with alpha SMasks to avoid artifacts
+                    if raw_obj.get("/ImageMask") or "/SMask" in raw_obj or "/Mask" in raw_obj:
+                        continue
+
+                    pdf_img = pikepdf.PdfImage(raw_obj)
+                    if pdf_img.indexed:
+                        continue
+
+                    pil_img = pdf_img.as_pil_image()
+                    w, h = pil_img.size
+                    if max(w, h) < 400 and (w * h) < 200_000:
+                        continue
+
+                    if pil_img.mode == "1":
+                        continue  # preserve crisp 1-bit scanned black/white text
+                    if pil_img.mode in ("RGBA", "LA", "P"):
+                        continue  # keep alpha/palette intact
+
+                    if pil_img.mode == "CMYK":
+                        pil_img = pil_img.convert("RGB")
+                    elif pil_img.mode not in ("RGB", "L"):
+                        pil_img = pil_img.convert("RGB")
+
+                    if max(w, h) > max_image_dim:
+                        scale = max_image_dim / float(max(w, h))
+                        new_size = (max(1, int(round(w * scale))), max(1, int(round(h * scale))))
+                        pil_img = pil_img.resize(new_size, Image.Resampling.LANCZOS)
+
+                    jpg_buf = io.BytesIO()
+                    pil_img.save(jpg_buf, format="JPEG", quality=jpeg_quality, optimize=True)
+                    new_bytes = jpg_buf.getvalue()
+
+                    orig_len = len(raw_obj.read_raw_bytes())
+                    if len(new_bytes) + 512 >= orig_len:
+                        continue
+
+                    raw_obj.write(new_bytes, filter=pikepdf.Name("/DCTDecode"))
+                    raw_obj[pikepdf.Name("/Width")] = pil_img.width
+                    raw_obj[pikepdf.Name("/Height")] = pil_img.height
+                    raw_obj[pikepdf.Name("/ColorSpace")] = (
+                        pikepdf.Name("/DeviceGray") if pil_img.mode == "L" else pikepdf.Name("/DeviceRGB")
+                    )
+                    raw_obj[pikepdf.Name("/BitsPerComponent")] = 8
+                    if pikepdf.Name("/DecodeParms") in raw_obj:
+                        del raw_obj[pikepdf.Name("/DecodeParms")]
+                    images_optimized += 1
+                except Exception:
+                    continue
+
+        pdf.remove_unreferenced_resources()
+        lin_buf = io.BytesIO()
+        pdf.save(
+            lin_buf,
+            linearize=True,
+            compress_streams=True,
+            object_stream_mode=pikepdf.ObjectStreamMode.generate,
+        )
+        out_bytes = lin_buf.getvalue()
+
+    with pikepdf.open(io.BytesIO(out_bytes)) as verify_pdf:
+        if len(verify_pdf.pages) != page_count:
+            raise RuntimeError(f"Page count mismatch: {len(verify_pdf.pages)} != {page_count}")
+
+    print(f"    images_optimized={images_optimized}", flush=True)
+    return out_bytes, page_count, True
+
+
 def optimize_pdf_bytes(
     raw_bytes: bytes,
     *,
@@ -218,10 +315,17 @@ def optimize_pdf_bytes(
 ) -> tuple[bytes, int, bool]:
     """
     Optimizes embedded images & dead objects inside a PDF without altering page count or vector text.
-    Uses PyMuPDF (`fitz`) and optional `pikepdf` linearization (Fast Web View).
+    Uses PyMuPDF (`fitz`) when installed, otherwise `pikepdf` + `Pillow` with Fast Web View linearization.
     Returns `(optimized_bytes, page_count, linearized)`.
     """
-    import fitz
+    try:
+        import fitz
+    except ImportError:
+        return _optimize_with_pikepdf_pillow(
+            raw_bytes,
+            max_image_dim=1280,
+            jpeg_quality=76,
+        )
 
     doc = fitz.open(stream=raw_bytes, filetype="pdf")
     page_count = doc.page_count
@@ -276,21 +380,55 @@ def optimize_pdf_bytes(
     return compressed, page_count, linearized
 
 
-def _r2_download(client: httpx.Client, settings, key: str) -> bytes:
+def _r2_download(client: httpx.Client, settings, key: str, total_bytes: int | None = None) -> bytes:
+    """Downloads an object from R2 reliably using 2 MB HTTP Range chunks with retries."""
     host = f"{settings.R2_ACCOUNT_ID.strip()}.r2.cloudflarestorage.com"
     bucket = settings.R2_BUCKET.strip()
     encoded_key = "/".join(urllib.parse.quote(p, safe="") for p in key.split("/"))
     uri = f"/{bucket}/{encoded_key}"
-    hdrs = _sign_r2_headers(
-        method="GET",
-        host=host,
-        canonical_uri=uri,
-        access_key=settings.R2_ACCESS_KEY_ID.strip(),
-        secret_key=settings.R2_SECRET_ACCESS_KEY.strip(),
-    )
-    r = client.get(f"https://{host}{uri}", headers=hdrs)
-    r.raise_for_status()
-    return r.content
+
+    if not total_bytes or total_bytes <= 2 * 1024 * 1024:
+        hdrs = _sign_r2_headers(
+            method="GET",
+            host=host,
+            canonical_uri=uri,
+            access_key=settings.R2_ACCESS_KEY_ID.strip(),
+            secret_key=settings.R2_SECRET_ACCESS_KEY.strip(),
+        )
+        r = client.get(f"https://{host}{uri}", headers=hdrs)
+        r.raise_for_status()
+        return r.content
+
+    chunk_size = 2 * 1024 * 1024
+    buf = bytearray()
+    offset = 0
+    while offset < total_bytes:
+        end = min(offset + chunk_size - 1, total_bytes - 1)
+        last_err: Exception | None = None
+        for _attempt in range(4):
+            try:
+                hdrs = _sign_r2_headers(
+                    method="GET",
+                    host=host,
+                    canonical_uri=uri,
+                    access_key=settings.R2_ACCESS_KEY_ID.strip(),
+                    secret_key=settings.R2_SECRET_ACCESS_KEY.strip(),
+                )
+                hdrs["Range"] = f"bytes={offset}-{end}"
+                r = client.get(f"https://{host}{uri}", headers=hdrs)
+                if r.status_code not in (200, 206):
+                    r.raise_for_status()
+                buf.extend(r.content)
+                last_err = None
+                break
+            except Exception as exc:
+                last_err = exc
+        if last_err is not None:
+            raise last_err
+        offset = end + 1
+        pct = int(round((len(buf) / total_bytes) * 100))
+        print(f"    downloaded {len(buf) / (1024 * 1024):.1f}/{total_bytes / (1024 * 1024):.1f} MB ({pct}%)", flush=True)
+    return bytes(buf)
 
 
 def _r2_upload(client: httpx.Client, settings, key: str, data: bytes) -> None:
@@ -371,11 +509,11 @@ def run_optimize(
     total_before = 0
     total_after = 0
 
-    with httpx.Client(timeout=httpx.Timeout(240.0, connect=20.0)) as client:
+    with httpx.Client(timeout=httpx.Timeout(120.0, connect=20.0)) as client:
         for idx, (kind, item_id, title, key, size_bytes) in enumerate(targets, start=1):
             before_mb = size_bytes / (1024 * 1024)
             print(f"[{idx}/{len(targets)}] Downloading {kind} #{item_id} ({title}, {before_mb:.1f} MB)...", flush=True)
-            raw = _r2_download(client, settings, key)
+            raw = _r2_download(client, settings, key, total_bytes=size_bytes)
             opt, page_count, linearized = optimize_pdf_bytes(raw)
             after_mb = len(opt) / (1024 * 1024)
             saved_pct = (1.0 - (len(opt) / len(raw))) * 100.0
