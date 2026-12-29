@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import asc, desc, select
@@ -9,7 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models.book import Book
 from app.db.models.exam import Exam
 from app.db.session import get_db
-from app.services.storage_service import fetch_r2_object, generate_presigned_r2_url
+from app.services.storage_service import (
+    fetch_r2_object,
+    generate_presigned_r2_url,
+    proxy_r2_pdf_response,
+)
 
 router = APIRouter(tags=["Library & Past Exams"])
 
@@ -156,11 +160,13 @@ async def get_book_cover(book_id: int, db: Annotated[AsyncSession, Depends(get_d
     return await _serve_media(book.cover_url, default_ct="image/jpeg", not_found_msg="Cover not found.")
 
 
-@router.get("/books/{book_id}/pdf")
+@router.api_route("/books/{book_id}/pdf", methods=["GET", "HEAD"])
 async def get_book_pdf(
     book_id: int,
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     range_hdr: Annotated[str | None, Header(alias="Range")] = None,
+    origin: Annotated[str | None, Header(alias="Origin")] = None,
 ):
     res = await db.execute(select(Book).where(Book.id == book_id))
     book = res.scalar_one_or_none()
@@ -168,6 +174,13 @@ async def get_book_pdf(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Book not found.")
     if not book.pdf_url:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="PDF not found.")
+    # Browsers enforce CORS across redirects to R2; proxy Range chunks on Web requests
+    if origin or request.method == "HEAD":
+        return await proxy_r2_pdf_response(
+            book.pdf_url,
+            method=request.method,
+            range_header=range_hdr,
+        )
     direct = generate_presigned_r2_url(book.pdf_url, expires_in=3600)
     if direct:
         return RedirectResponse(url=direct, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
@@ -227,11 +240,13 @@ async def get_exam_cover(exam_id: int, db: Annotated[AsyncSession, Depends(get_d
     return await _serve_media(exam.cover_url, default_ct="image/jpeg", not_found_msg="Cover not found.")
 
 
-@router.get("/exams/{exam_id}/pdf")
+@router.api_route("/exams/{exam_id}/pdf", methods=["GET", "HEAD"])
 async def get_exam_pdf(
     exam_id: int,
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     range_hdr: Annotated[str | None, Header(alias="Range")] = None,
+    origin: Annotated[str | None, Header(alias="Origin")] = None,
 ):
     res = await db.execute(select(Exam).where(Exam.id == exam_id))
     exam = res.scalar_one_or_none()
@@ -239,6 +254,12 @@ async def get_exam_pdf(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Exam not found.")
     if not exam.pdf_url:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="PDF not found.")
+    if origin or request.method == "HEAD":
+        return await proxy_r2_pdf_response(
+            exam.pdf_url,
+            method=request.method,
+            range_header=range_hdr,
+        )
     direct = generate_presigned_r2_url(exam.pdf_url, expires_in=3600)
     if direct:
         return RedirectResponse(url=direct, status_code=status.HTTP_307_TEMPORARY_REDIRECT)

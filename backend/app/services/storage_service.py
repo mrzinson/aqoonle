@@ -212,3 +212,89 @@ async def fetch_r2_object(raw_url_or_key: str) -> tuple[bytes, str] | None:
             return None
 
     return None
+
+
+async def proxy_r2_pdf_response(
+    raw_url_or_key: str,
+    *,
+    method: str = "GET",
+    range_header: str | None = None,
+):
+    """
+    Streams a PDF (or exact byte Range chunk) directly from Cloudflare R2 to the client
+    so browser/Flutter Web viewers get proper CORS + 206 Partial Content headers.
+    """
+    from fastapi import HTTPException, Response, status
+    from fastapi.responses import StreamingResponse
+
+    url = generate_presigned_r2_url(raw_url_or_key, expires_in=3600)
+    if not url:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Faylkan hadda diyaar ma aha. Fadlan dib u tijaabi.",
+        )
+
+    req_headers: dict[str, str] = {}
+    if range_header:
+        req_headers["Range"] = range_header
+
+    if method.upper() == "HEAD":
+        async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as client:
+            r = await client.head(url, headers=req_headers)
+        if r.status_code >= 400:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND
+                if r.status_code == 404
+                else status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Faylkan hadda diyaar ma aha.",
+            )
+        out_headers = {
+            "Accept-Ranges": r.headers.get("accept-ranges", "bytes"),
+            "Cache-Control": "public, max-age=604800",
+        }
+        if "content-length" in r.headers:
+            out_headers["Content-Length"] = r.headers["content-length"]
+        return Response(
+            content=b"",
+            status_code=r.status_code,
+            media_type=r.headers.get("content-type", "application/pdf"),
+            headers=out_headers,
+        )
+
+    client = httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=20.0), follow_redirects=True)
+    stream_ctx = client.stream("GET", url, headers=req_headers)
+    r = await stream_ctx.__aenter__()
+    if r.status_code >= 400:
+        err_code = r.status_code
+        await stream_ctx.__aexit__(None, None, None)
+        await client.aclose()
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND
+            if err_code == 404
+            else status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Faylkan hadda diyaar ma aha.",
+        )
+
+    out_headers = {
+        "Accept-Ranges": r.headers.get("accept-ranges", "bytes"),
+        "Cache-Control": "public, max-age=604800",
+    }
+    if "content-length" in r.headers:
+        out_headers["Content-Length"] = r.headers["content-length"]
+    if "content-range" in r.headers:
+        out_headers["Content-Range"] = r.headers["content-range"]
+
+    async def _body_iter():
+        try:
+            async for chunk in r.aiter_bytes(chunk_size=65536):
+                yield chunk
+        finally:
+            await stream_ctx.__aexit__(None, None, None)
+            await client.aclose()
+
+    return StreamingResponse(
+        _body_iter(),
+        status_code=r.status_code,
+        media_type=r.headers.get("content-type", "application/pdf"),
+        headers=out_headers,
+    )
