@@ -209,7 +209,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   @override
   void initState() {
     super.initState();
-    _pageController = PageController(viewportFraction: 0.88, initialPage: 1);
+    _pageController = PageController(viewportFraction: 0.78, initialPage: 1);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(billingProvider.notifier).refresh();
     });
@@ -248,62 +248,48 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     }
   }
 
-  Widget _compareRow(
-    BuildContext context,
-    String label,
-    String starter,
-    String plus,
-    String pro, {
-    bool isHeader = false,
-  }) {
-    final accent = AppColors.primary(context);
-    final style = TextStyle(
-      fontSize: isHeader ? 11.5 : 12.5,
-      fontWeight: isHeader ? FontWeight.w700 : FontWeight.w500,
-      color: isHeader
-          ? AppColors.secondaryLabel(context)
-          : AppColors.label(context),
-    );
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            color: AppColors.separator(context),
-            width: 0.5,
-          ),
-        ),
-      ),
-      child: Row(
-        children: [
-          Expanded(flex: 3, child: Text(label, style: style)),
-          Expanded(
-              child: Text(starter, style: style, textAlign: TextAlign.center)),
-          Expanded(
-            child: Text(
-              plus,
-              style: style.copyWith(
-                color: plus == '✓' ? AppColors.success : style.color,
-                fontWeight: plus == '✓' ? FontWeight.w700 : style.fontWeight,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ),
-          Expanded(
-            child: Text(
-              pro,
-              style: style.copyWith(
-                color: pro == '✓' || pro == 'Pro' || pro == 'Full'
-                    ? accent
-                    : style.color,
-                fontWeight: !isHeader ? FontWeight.w700 : style.fontWeight,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ),
-        ],
-      ),
-    );
+  List<_PlanFeatureItem> _featuresForPlan(String planId) {
+    switch (planId) {
+      case 'starter':
+        return const [
+          _PlanFeatureItem('AI Study Chat', true),
+          _PlanFeatureItem('Sawirro (Camera / Photos)', true),
+          _PlanFeatureItem('Study Coach (Basic)', true),
+          _PlanFeatureItem('Xayaysiin La’aan (Ad-Free)', false),
+          _PlanFeatureItem('Books Reader (Offline)', false),
+          _PlanFeatureItem('Ask Aqoonle Visual Search', false),
+          _PlanFeatureItem('Past Exams (2021–2025)', false),
+          _PlanFeatureItem('AI Exam Generator', false),
+          _PlanFeatureItem('Model-ka AI Ugu Sareeya', false),
+          _PlanFeatureItem('Adaptive Coach & Poster', false),
+        ];
+      case 'plus':
+        return const [
+          _PlanFeatureItem('Xayaysiin La’aan (Ad-Free)', true),
+          _PlanFeatureItem('AI Study Chat + Sawirro', true),
+          _PlanFeatureItem('Books Reader (Offline)', true),
+          _PlanFeatureItem('Ask Aqoonle Visual Search', true),
+          _PlanFeatureItem('Past Exams (2021–2025)', true),
+          _PlanFeatureItem('Study Coach (Jadwal & Dashboard)', true),
+          _PlanFeatureItem('AI Exam Generator (Standard)', true),
+          _PlanFeatureItem('Model-ka AI Ugu Sareeya', false),
+          _PlanFeatureItem('Multi-Templates & Adaptive', false),
+          _PlanFeatureItem('Priority Speed & Poster', false),
+        ];
+      default: // pro
+        return const [
+          _PlanFeatureItem('Xayaysiin La’aan (Ad-Free)', true),
+          _PlanFeatureItem('AI Study Chat + Sawirro (Sare)', true),
+          _PlanFeatureItem('Books Reader (Offline)', true),
+          _PlanFeatureItem('Ask Aqoonle Visual Search', true),
+          _PlanFeatureItem('Past Exams (2021–2025)', true),
+          _PlanFeatureItem('Study Coach (Multi-Templates)', true),
+          _PlanFeatureItem('AI Exam Generator (Xad Sare)', true),
+          _PlanFeatureItem('Model-ka AI Ugu Sareeya', true),
+          _PlanFeatureItem('Adaptive Coach & Analytics', true),
+          _PlanFeatureItem('Priority Speed & Poster Card', true),
+        ];
+    }
   }
 
   @override
@@ -313,120 +299,186 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     final latest = billing.latestPayment;
     final currentRank = _planRank(billing.plan);
 
-    return _SettingsSubScaffold(
-      title: 'Billing & Plan',
-      children: [
-        // Live Payment Request Status Banner
-        if (latest != null) ...[
-          _PaymentStatusBanner(
-            payment: latest,
-            refreshing: _refreshing,
-            onRefresh: _refreshStatus,
-            onContactSupport: () =>
-                _openSupportWhatsApp(billing.supportWhatsapp),
-          ),
-          const SizedBox(height: AppSpacing.s16),
-        ],
+    return CupertinoPageScaffold(
+      backgroundColor: AppColors.background(context),
+      child: Stack(
+        children: [
+          SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.only(top: 72, bottom: AppSpacing.s40),
+              children: [
+                // Live Payment Request Status Banner (padded)
+                if (latest != null) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.s16,
+                    ),
+                    child: _PaymentStatusBanner(
+                      payment: latest,
+                      refreshing: _refreshing,
+                      onRefresh: _refreshStatus,
+                      onContactSupport: () =>
+                          _openSupportWhatsApp(billing.supportWhatsapp),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.s20),
+                ],
 
-        Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: AppSpacing.s8),
-          child: Text(
-            'DOORO QORSHAYAASHA AQOONLE (SWIPE)',
-            style: AppTypography.caption(context),
-          ),
-        ),
-
-        // Horizontal Swipeable Plan Cards
-        SizedBox(
-          height: 310,
-          child: PageView.builder(
-            controller: _pageController,
-            itemCount: BillingApiService.plans.length,
-            onPageChanged: (idx) => setState(() => _activeCardIndex = idx),
-            itemBuilder: (ctx, index) {
-              final plan = BillingApiService.plans[index];
-              final isSelected = index == _activeCardIndex;
-              return AnimatedScale(
-                scale: isSelected ? 1.0 : 0.94,
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOut,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: _PlanOptionCard(
-                    plan: plan,
-                    isCurrent: billing.plan == plan.id && billing.isActive,
-                    isDowngradeLocked:
-                        billing.isActive && _planRank(plan.id) < currentRank,
-                    activePlanName: billing.planName,
-                    accent: accent,
-                    onSelect: () async {
-                      final created =
-                          await Navigator.of(context).push<PaymentRequestModel>(
-                        CupertinoPageRoute(
-                          builder: (_) => CheckoutScreen(plan: plan),
+                // Editorial Hero Headline (matching reference aesthetic)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.s24,
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        'Baro sidii\nXariif.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 36,
+                          fontWeight: FontWeight.w800,
+                          height: 1.06,
+                          letterSpacing: -1.1,
+                          color: AppColors.label(context),
                         ),
+                      ),
+                      const SizedBox(height: AppSpacing.s8),
+                      Text(
+                        'Hel buugaagta manhajka, Ask Aqoonle, imtixaannadii hore, iyo Study Coach hal qorshe gudihiis.',
+                        textAlign: TextAlign.center,
+                        style: AppTypography.subhead(context).copyWith(
+                          height: 1.38,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.s20),
+
+                // Full-bleed horizontal carousel with peeking, scaled side cards
+                SizedBox(
+                  height: 540,
+                  child: AnimatedBuilder(
+                    animation: _pageController,
+                    builder: (context, _) {
+                      return PageView.builder(
+                        controller: _pageController,
+                        itemCount: BillingApiService.plans.length,
+                        clipBehavior: Clip.none,
+                        onPageChanged: (idx) {
+                          HapticFeedback.selectionClick();
+                          setState(() => _activeCardIndex = idx);
+                        },
+                        itemBuilder: (ctx, index) {
+                          final plan = BillingApiService.plans[index];
+                          double page = _activeCardIndex.toDouble();
+                          if (_pageController.hasClients &&
+                              _pageController.position.haveDimensions) {
+                            page = _pageController.page ?? page;
+                          }
+                          final dist = (page - index).abs().clamp(0.0, 1.0);
+                          final scale = 1.0 - (dist * 0.11);
+                          final opacity = 1.0 - (dist * 0.38);
+
+                          return Transform.scale(
+                            scale: scale,
+                            alignment: Alignment.center,
+                            child: Opacity(
+                              opacity: opacity,
+                              child: Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 6),
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.translucent,
+                                  onTap: index == _activeCardIndex
+                                      ? null
+                                      : () => _pageController.animateToPage(
+                                            index,
+                                            duration: const Duration(
+                                                milliseconds: 300),
+                                            curve: Curves.easeOutCubic,
+                                          ),
+                                  child: _PlanOptionCard(
+                                    plan: plan,
+                                    features: _featuresForPlan(plan.id),
+                                    isActiveCenter: index == _activeCardIndex,
+                                    isCurrent: billing.plan == plan.id &&
+                                        billing.isActive,
+                                    isDowngradeLocked: billing.isActive &&
+                                        _planRank(plan.id) < currentRank,
+                                    activePlanName: billing.planName,
+                                    accent: accent,
+                                    onSelect: () async {
+                                      final created =
+                                          await Navigator.of(context)
+                                              .push<PaymentRequestModel>(
+                                        CupertinoPageRoute(
+                                          builder: (_) =>
+                                              CheckoutScreen(plan: plan),
+                                        ),
+                                      );
+                                      if (created != null && mounted) {
+                                        await _refreshStatus();
+                                      }
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
                       );
-                      if (created != null && mounted) {
-                        await _refreshStatus();
-                      }
                     },
                   ),
                 ),
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 10),
-        // Page indicator dots
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: List.generate(BillingApiService.plans.length, (i) {
-            final active = i == _activeCardIndex;
-            return AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              margin: const EdgeInsets.symmetric(horizontal: 4),
-              width: active ? 22 : 7,
-              height: 7,
-              decoration: BoxDecoration(
-                color: active ? accent : AppColors.separator(context),
-                borderRadius: BorderRadius.circular(4),
-              ),
-            );
-          }),
-        ),
-        const SizedBox(height: AppSpacing.s20),
-        // Clean Feature Comparison Table
-        IosCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('ISBARBARDHIGGA QORSHAYAASHA',
-                  style: AppTypography.caption(context)),
-              const SizedBox(height: 10),
-              _compareRow(context, 'Astaanta', 'Starter', 'Plus', 'Pro',
-                  isHeader: true),
-              _compareRow(context, 'Xayaysiin La’aan', '—', '✓', '✓'),
-              _compareRow(context, 'AI Chat + Sawir', '✓', '✓', '✓'),
-              _compareRow(context, 'Books & Exams', '—', '✓', '✓'),
-              _compareRow(context, 'Ask Aqoonle', '—', '✓', '✓'),
-              _compareRow(context, 'Study Coach', 'Basic', '✓', 'Full'),
-              _compareRow(context, 'AI Model', 'Std', 'Std', 'Pro'),
-              _compareRow(context, 'Muddada', '7d', '30d', '45d'),
-            ],
-          ),
-        ),
 
-        const SizedBox(height: AppSpacing.s16),
-        const IosGroupedSection(
-          header: 'ACCEPTED PAYMENTS',
-          children: [
-            _StaticInfoRow(label: 'Zaad (USD & SL.Sh)', value: '637930329'),
-            _StaticInfoRow(label: 'eDahab (USD & SL.Sh)', value: '659119779'),
-            _StaticInfoRow(label: 'EVC Plus (USD)', value: '637930329'),
-            _StaticInfoRow(label: 'Visa / Mastercard', value: 'Coming Soon'),
-          ],
-        ),
-      ],
+                const SizedBox(height: AppSpacing.s16),
+                // Clean page indicator dots
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(BillingApiService.plans.length, (i) {
+                    final active = i == _activeCardIndex;
+                    return AnimatedContainer(
+                      duration: const Duration(milliseconds: 220),
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      width: active ? 24 : 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: active ? accent : AppColors.separator(context),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    );
+                  }),
+                ),
+                const SizedBox(height: AppSpacing.s16),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.s24,
+                  ),
+                  child: Text(
+                    'Zaad · eDahab · EVC Plus · Visa / Mastercard (Coming Soon)',
+                    textAlign: TextAlign.center,
+                    style: AppTypography.caption(context),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: IosFloatingHeader(
+              leading: IosGlassCircleButton(
+                icon: CupertinoIcons.back,
+                semanticLabel: 'Back',
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+              title: 'Billing & Plan',
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -531,8 +583,17 @@ class _PaymentStatusBanner extends StatelessWidget {
   }
 }
 
+class _PlanFeatureItem {
+  final String label;
+  final bool included;
+
+  const _PlanFeatureItem(this.label, this.included);
+}
+
 class _PlanOptionCard extends StatelessWidget {
   final BillingPlanSpec plan;
+  final List<_PlanFeatureItem> features;
+  final bool isActiveCenter;
   final bool isCurrent;
   final bool isDowngradeLocked;
   final String activePlanName;
@@ -541,6 +602,8 @@ class _PlanOptionCard extends StatelessWidget {
 
   const _PlanOptionCard({
     required this.plan,
+    required this.features,
+    required this.isActiveCenter,
     required this.isCurrent,
     this.isDowngradeLocked = false,
     this.activePlanName = '',
@@ -550,98 +613,240 @@ class _PlanOptionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppColors.isDark(context);
+    final isPlus = plan.id == 'plus';
     final isPro = plan.id == 'pro';
+    final badgeText = isCurrent
+        ? 'Active'
+        : (isPlus ? 'Popular' : (isPro ? 'Best Value' : null));
+
+    final borderColor = (isCurrent || (isActiveCenter && (isPlus || isPro)))
+        ? accent.withValues(alpha: isCurrent ? 0.90 : 0.55)
+        : AppColors.separator(context);
+
+    final periodLines = plan.id == 'starter'
+        ? 'per 7 days\none-time pass'
+        : plan.id == 'plus'
+            ? 'per 30 days\n100% ad-free'
+            : 'per 45 days\n100% ad-free';
+
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.s16),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
       decoration: BoxDecoration(
         color: AppColors.cardBackground(context),
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: (isCurrent || isPro)
-              ? accent.withValues(alpha: isCurrent ? 0.85 : 0.45)
-              : AppColors.separator(context),
-          width: isCurrent ? 1.4 : 0.7,
+          color: borderColor,
+          width: isCurrent ? 1.5 : 0.9,
         ),
+        boxShadow: isActiveCenter
+            ? [
+                BoxShadow(
+                  color: CupertinoColors.black
+                      .withValues(alpha: isDark ? 0.42 : 0.08),
+                  blurRadius: 28,
+                  offset: const Offset(0, 12),
+                ),
+              ]
+            : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Header: Plan Name + subtle pill badge
           Row(
             children: [
-              Text(plan.name, style: AppTypography.title2(context)),
-              const SizedBox(width: 8),
-              if (isPro)
+              Text(
+                plan.name,
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.4,
+                  color: AppColors.label(context),
+                ),
+              ),
+              if (badgeText != null) ...[
+                const SizedBox(width: 8),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.14),
+                    color: isCurrent
+                        ? AppColors.success.withValues(alpha: 0.14)
+                        : accent.withValues(alpha: isPlus ? 0.12 : 0.14),
                     borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+                    border: Border.all(
+                      color: isCurrent
+                          ? AppColors.success.withValues(alpha: 0.5)
+                          : accent.withValues(alpha: 0.35),
+                      width: 0.7,
+                    ),
                   ),
                   child: Text(
-                    'BEST QUALITY',
+                    badgeText,
                     style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: accent,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: isCurrent ? AppColors.success : accent,
                     ),
                   ),
                 ),
-              const Spacer(),
+              ],
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            plan.id == 'starter'
+                ? 'Ardayda bilowga ah ee chat-ka u baahan'
+                : plan.id == 'plus'
+                    ? 'Qorshaha dhammaystiran ee waxbarashada'
+                    : 'Awoodda ugu sareysa & diyaar-garow buuxa',
+            style: AppTypography.footnote(context).copyWith(
+              color: AppColors.secondaryLabel(context),
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 16),
+
+          // Big editorial price + stacked period label
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
               Text(
                 '\$${plan.priceUsd.toStringAsFixed(2)}',
-                style: AppTypography.title2(context).copyWith(color: accent),
+                style: TextStyle(
+                  fontSize: 38,
+                  fontWeight: FontWeight.w800,
+                  height: 1.0,
+                  letterSpacing: -1.2,
+                  color: AppColors.label(context),
+                ),
               ),
+              const SizedBox(width: 10),
               Text(
-                ' / ${plan.periodLabel}',
-                style: AppTypography.caption(context),
+                periodLines,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  height: 1.3,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.secondaryLabel(context),
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          Text(plan.summary, style: AppTypography.subhead(context)),
-          const SizedBox(height: AppSpacing.s12),
-          for (final feat in plan.features)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 5),
-              child: Row(
-                children: [
-                  Icon(
-                    CupertinoIcons.checkmark_circle_fill,
-                    size: 16,
-                    color: accent,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(feat, style: AppTypography.footnote(context)),
-                  ),
-                ],
-              ),
-            ),
-          const SizedBox(height: AppSpacing.s12),
+          const SizedBox(height: 16),
+
+          // Pill CTA button (matching reference card contrast)
           SizedBox(
             width: double.infinity,
             child: isDowngradeLocked
                 ? CupertinoButton(
-                    color: AppColors.separator(context),
-                    borderRadius: BorderRadius.circular(14),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    color: AppColors.background(context),
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
                     onPressed: null,
                     child: Text(
                       'Waxaad ku jirtaa $activePlanName',
                       style: TextStyle(
-                        fontSize: 14,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w600,
                         color: AppColors.secondaryLabel(context),
                       ),
                     ),
                   )
-                : IosPrimaryButton(
-                    label: isCurrent
-                        ? 'Cusboonaysii (${plan.name})'
-                        : 'Dooro ${plan.name}',
+                : CupertinoButton(
+                    color: isActiveCenter
+                        ? (isPlus || isPro ? accent : AppColors.label(context))
+                        : AppColors.background(context),
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
                     onPressed: onSelect,
+                    child: Text(
+                      isCurrent
+                          ? 'Cusboonaysii ${plan.name}'
+                          : 'Get ${plan.name}',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: isActiveCenter
+                            ? (isPlus || isPro
+                                ? CupertinoColors.white
+                                : AppColors.background(context))
+                            : AppColors.label(context),
+                      ),
+                    ),
                   ),
+          ),
+          const SizedBox(height: 7),
+          Center(
+            child: Text(
+              'Hal arday oo keliya · Wax is-cusboonaysiin ah malaha',
+              style: TextStyle(
+                fontSize: 10.5,
+                color: AppColors.tertiaryLabel(context),
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Container(
+            height: 0.7,
+            color: AppColors.separator(context),
+          ),
+          const SizedBox(height: 12),
+
+          // Full inline checklist with checkmarks & X icons directly inside the card
+          Expanded(
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final item in features)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 7.5),
+                      child: Row(
+                        children: [
+                          Icon(
+                            item.included
+                                ? CupertinoIcons.checkmark_circle_fill
+                                : CupertinoIcons.xmark_circle_fill,
+                            size: 16,
+                            color: item.included
+                                ? (isPlus || isPro ? accent : AppColors.success)
+                                : AppColors.tertiaryLabel(context)
+                                    .withValues(alpha: 0.55),
+                          ),
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: Text(
+                              item.label,
+                              style: TextStyle(
+                                fontSize: 12.8,
+                                fontWeight: item.included
+                                    ? FontWeight.w500
+                                    : FontWeight.w400,
+                                color: item.included
+                                    ? AppColors.label(context)
+                                    : AppColors.tertiaryLabel(context),
+                                decoration: item.included
+                                    ? null
+                                    : TextDecoration.lineThrough,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
         ],
       ),
