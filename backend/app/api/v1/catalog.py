@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import asc, desc, select
@@ -88,20 +88,62 @@ async def list_books(
     ]
 
 
-async def _serve_media(raw_key: str | None, *, default_ct: str, not_found_msg: str) -> Response:
+async def _serve_media(
+    raw_key: str | None,
+    *,
+    default_ct: str,
+    not_found_msg: str,
+    range_header: str | None = None,
+) -> Response:
     if not raw_key:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=not_found_msg)
     fetched = await fetch_r2_object(raw_key)
     if fetched is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="File storage is not configured or file could not be loaded.",
+            detail="Faylkan hadda diyaar ma aha. Fadlan dib u tijaabi.",
         )
     content, content_type = fetched
+    total_len = len(content)
+    media_type = content_type or default_ct
+    base_headers = {
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "public, max-age=604800",
+    }
+
+    if range_header and range_header.lower().startswith("bytes="):
+        spec = range_header[6:].split(",")[0].strip()
+        start_str, _, end_str = spec.partition("-")
+        try:
+            if start_str == "":
+                suffix_len = int(end_str)
+                start = max(0, total_len - suffix_len)
+                end = total_len - 1
+            else:
+                start = int(start_str)
+                end = int(end_str) if end_str else total_len - 1
+                end = min(end, total_len - 1)
+            if 0 <= start <= end < total_len:
+                return Response(
+                    content=content[start : end + 1],
+                    status_code=status.HTTP_206_PARTIAL_CONTENT,
+                    media_type=media_type,
+                    headers={
+                        **base_headers,
+                        "Content-Range": f"bytes {start}-{end}/{total_len}",
+                        "Content-Length": str(end - start + 1),
+                    },
+                )
+        except ValueError:
+            pass
+
     return Response(
         content=content,
-        media_type=content_type or default_ct,
-        headers={"Cache-Control": "public, max-age=86400"},
+        media_type=media_type,
+        headers={
+            **base_headers,
+            "Content-Length": str(total_len),
+        },
     )
 
 
@@ -115,7 +157,11 @@ async def get_book_cover(book_id: int, db: Annotated[AsyncSession, Depends(get_d
 
 
 @router.get("/books/{book_id}/pdf")
-async def get_book_pdf(book_id: int, db: Annotated[AsyncSession, Depends(get_db)]):
+async def get_book_pdf(
+    book_id: int,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    range_hdr: Annotated[str | None, Header(alias="Range")] = None,
+):
     res = await db.execute(select(Book).where(Book.id == book_id))
     book = res.scalar_one_or_none()
     if not book:
@@ -125,7 +171,12 @@ async def get_book_pdf(book_id: int, db: Annotated[AsyncSession, Depends(get_db)
     direct = generate_presigned_r2_url(book.pdf_url, expires_in=3600)
     if direct:
         return RedirectResponse(url=direct, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
-    return await _serve_media(book.pdf_url, default_ct="application/pdf", not_found_msg="PDF not found.")
+    return await _serve_media(
+        book.pdf_url,
+        default_ct="application/pdf",
+        not_found_msg="PDF not found.",
+        range_header=range_hdr,
+    )
 
 
 @router.get("/exams", response_model=list[ExamSummaryResponse])
@@ -177,7 +228,11 @@ async def get_exam_cover(exam_id: int, db: Annotated[AsyncSession, Depends(get_d
 
 
 @router.get("/exams/{exam_id}/pdf")
-async def get_exam_pdf(exam_id: int, db: Annotated[AsyncSession, Depends(get_db)]):
+async def get_exam_pdf(
+    exam_id: int,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    range_hdr: Annotated[str | None, Header(alias="Range")] = None,
+):
     res = await db.execute(select(Exam).where(Exam.id == exam_id))
     exam = res.scalar_one_or_none()
     if not exam:
@@ -187,4 +242,9 @@ async def get_exam_pdf(exam_id: int, db: Annotated[AsyncSession, Depends(get_db)
     direct = generate_presigned_r2_url(exam.pdf_url, expires_in=3600)
     if direct:
         return RedirectResponse(url=direct, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
-    return await _serve_media(exam.pdf_url, default_ct="application/pdf", not_found_msg="PDF not found.")
+    return await _serve_media(
+        exam.pdf_url,
+        default_ct="application/pdf",
+        not_found_msg="PDF not found.",
+        range_header=range_hdr,
+    )

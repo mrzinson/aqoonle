@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pdfrx/pdfrx.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/network/auth_api_service.dart';
 import '../../core/router/app_router.dart';
@@ -87,11 +88,28 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
   Future<void> _checkLocalCache() async {
     final path =
         await CatalogApiService.instance.getLocalPdfPath(widget.cacheKey);
+    int? savedPage;
+    if (widget.initialPage <= 1) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        savedPage = prefs.getInt('aqoonle_pdf_page_${widget.cacheKey}');
+      } catch (_) {}
+    }
     if (!mounted) return;
     setState(() {
       _localPath = path;
+      if (savedPage != null && savedPage > 1) {
+        _currentPage = savedPage;
+      }
       _checkingCache = false;
     });
+  }
+
+  Future<void> _saveLastPage(int pageNumber) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt('aqoonle_pdf_page_${widget.cacheKey}', pageNumber);
+    } catch (_) {}
   }
 
   Future<void> _toggleOfflineDownload() async {
@@ -472,15 +490,17 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
           _currentPage = pageNumber;
           _totalPages = _controller.pageCount;
         });
+        _saveLastPage(pageNumber);
       },
       onViewerReady: (document, controller) async {
         if (!mounted) return;
+        final resumePage =
+            widget.initialPage > 1 ? widget.initialPage : _currentPage;
         setState(() {
           _totalPages = document.pages.length;
         });
-        if (widget.initialPage > 1 &&
-            widget.initialPage <= document.pages.length) {
-          controller.goToPage(pageNumber: widget.initialPage);
+        if (resumePage > 1 && resumePage <= document.pages.length) {
+          controller.goToPage(pageNumber: resumePage);
         }
         try {
           final outline = await document.loadOutline();
@@ -490,17 +510,56 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
         } catch (_) {}
       },
       loadingBannerBuilder: (context, bytesDownloaded, totalBytes) {
+        final total = totalBytes;
+        final hasTotal = total != null && total > 0;
+        final pct = hasTotal
+            ? ((bytesDownloaded / total) * 100).clamp(0, 100).round()
+            : null;
+        final mbDown = (bytesDownloaded / (1024 * 1024)).toStringAsFixed(1);
+        final mbTotal =
+            hasTotal ? (total / (1024 * 1024)).toStringAsFixed(1) : null;
+        final ratio =
+            hasTotal ? (bytesDownloaded / total).clamp(0.02, 1.0) : 0.02;
         return Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const CupertinoActivityIndicator(radius: 14),
-              const SizedBox(height: AppSpacing.s12),
-              Text(
-                'Loading PDF...',
-                style: AppTypography.subhead(context),
-              ),
-            ],
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const CupertinoActivityIndicator(radius: 14),
+                const SizedBox(height: AppSpacing.s12),
+                Text(
+                  pct != null
+                      ? 'Waa la soo furayaa... $pct%'
+                      : 'Waa la soo furayaa...',
+                  style: AppTypography.headline(context),
+                ),
+                if (mbTotal != null) ...[
+                  const SizedBox(height: AppSpacing.s8),
+                  SizedBox(
+                    width: 180,
+                    child: ClipRRect(
+                      borderRadius:
+                          BorderRadius.circular(AppSpacing.radiusPill),
+                      child: Container(
+                        height: 5,
+                        color: AppColors.separator(context),
+                        child: FractionallySizedBox(
+                          alignment: Alignment.centerLeft,
+                          widthFactor: ratio,
+                          child: Container(color: accent),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '$mbDown MB / $mbTotal MB',
+                    style: AppTypography.caption(context),
+                  ),
+                ],
+              ],
+            ),
           ),
         );
       },
@@ -511,26 +570,34 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  CupertinoIcons.doc_text,
-                  size: 44,
-                  color: AppColors.secondaryLabel(context),
+                Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Icon(
+                    CupertinoIcons.doc_text,
+                    size: 32,
+                    color: accent,
+                  ),
                 ),
-                const SizedBox(height: AppSpacing.s12),
+                const SizedBox(height: AppSpacing.s16),
                 Text(
-                  'Could not open this PDF yet.',
+                  'Faylkan hadda lama furi karo',
                   textAlign: TextAlign.center,
                   style: AppTypography.headline(context),
                 ),
                 const SizedBox(height: AppSpacing.s8),
                 Text(
-                  'Check your internet connection or verify Cloudflare R2 storage settings on the server.',
+                  'Buuggan ama imtixaankan weli waa la soo diyaarinayaa, ama hubi in khadkaaga internet-ku shaqaynayo.',
                   textAlign: TextAlign.center,
-                  style: AppTypography.subhead(context),
+                  style: AppTypography.subhead(context).copyWith(height: 1.4),
                 ),
-                const SizedBox(height: AppSpacing.s16),
+                const SizedBox(height: AppSpacing.s20),
                 IosSecondaryButton(
-                  label: 'Try Again',
+                  label: 'Dib u tijaabi',
                   textColor: accent,
                   onPressed: () {
                     setState(() => _checkingCache = true);
