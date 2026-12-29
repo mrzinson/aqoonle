@@ -2,12 +2,18 @@ import unittest
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
-from app.db.models.billing import Subscription
+from app.db.models.billing import PaymentRequest, Subscription
 from app.services.billing_service import (
     _FreeTrialKeyPool,
     build_billing_snapshot,
     compute_ussd_and_amount,
     estimate_token_cost_usd,
+)
+from app.services.sms_autopay_service import (
+    amounts_match,
+    is_allowed_sender,
+    normalize_phone_last9,
+    parse_mobile_money_sms,
 )
 
 
@@ -76,6 +82,84 @@ class BillingServiceTests(unittest.TestCase):
     def test_token_cost_floor(self):
         cost = estimate_token_cost_usd(0, 0, "gemini-3.5-flash-lite")
         self.assertGreater(cost, 0.0)
+
+    def test_real_zaad_usd_and_slsh_sms_parsing(self):
+        usd_sms = (
+            "[-[--ZAAD SERVICES--]-] Tix: 16191479888, Waxaad $102 ka heshay  "
+            "CABDIRISAAQ XASAN CAYDIID (636161606) Tar: 07/11/26 21:16:31, "
+            "Hadhaagaaga:$124.0025.Warbixinta dhaqdhaqaaqyada ka hel Waafi http://onelink.to/waafi"
+        )
+        p1 = parse_mobile_money_sms(usd_sms, "ZAAD")
+        self.assertIsNotNone(p1)
+        assert p1 is not None
+        self.assertEqual(p1.provider, "zaad")
+        self.assertEqual(p1.currency, "USD")
+        self.assertEqual(p1.amount, 102.0)
+        self.assertEqual(p1.sender_phone_last9, "636161606")
+        self.assertEqual(p1.tx_ref, "zaad:16191479888")
+
+        slsh_sms = (
+            "[-[--ZAAD SHILLING--]-] Tix: 16598047809, Waxaad SLSH3,000 ka heshay  "
+            "JAAMAC CABDI  CABDILLE (633573829) Tar: 29/12/26 12:12:58, "
+            "Hadhaagaaga:SLSH19,000.3.Promo Cusub oo Telesom beddeshay!"
+        )
+        p2 = parse_mobile_money_sms(slsh_sms, "ZAAD")
+        self.assertIsNotNone(p2)
+        assert p2 is not None
+        self.assertEqual(p2.provider, "zaad")
+        self.assertEqual(p2.currency, "SLSH")
+        self.assertEqual(p2.amount, 3000.0)
+        self.assertEqual(p2.sender_phone_last9, "633573829")
+        self.assertEqual(p2.tx_ref, "zaad:16598047809")
+
+    def test_sms_safety_rejects_outgoing_spoof_and_owner_phone(self):
+        outgoing = (
+            "[-[--ZAAD SERVICES--]-] Tix: 99999999, Waxaad $2 u dirtay "
+            "AXMED CALI (634001122) Tar: 29/12/26 13:00:00"
+        )
+        self.assertIsNone(parse_mobile_money_sms(outgoing, "ZAAD"))
+
+        own_phone = (
+            "[-[--ZAAD SERVICES--]-] Tix: 88888888, Waxaad $2 ka heshay "
+            "TEST (637930329) Tar: 29/12/26 13:00:00"
+        )
+        self.assertIsNone(parse_mobile_money_sms(own_phone, "ZAAD"))
+
+        # Personal subscriber phone numbers cannot spoof Zaad sender headers
+        self.assertFalse(is_allowed_sender("+252634001122", "[-[--ZAAD SERVICES--]-]"))
+        self.assertTrue(is_allowed_sender("ZAAD", "[-[--ZAAD SERVICES--]-]"))
+        self.assertEqual(normalize_phone_last9("+252 63-400 1122"), "634001122")
+        self.assertEqual(normalize_phone_last9("0634001122"), "634001122")
+
+    def test_amount_matching_rules(self):
+        req_usd = PaymentRequest(
+            user_id=1,
+            plan="pro",
+            provider="zaad",
+            currency="USD",
+            amount_usd=5.99,
+            amount_local=5.99,
+            sender_phone="634001122",
+            receiver_phone="637930329",
+            ussd_code="*880*637930329*5.99#",
+        )
+        self.assertTrue(amounts_match(req_usd, "USD", 5.99))
+        self.assertFalse(amounts_match(req_usd, "USD", 2.00))
+        self.assertFalse(amounts_match(req_usd, "SLSH", 84000))
+
+        req_slsh = PaymentRequest(
+            user_id=1,
+            plan="plus",
+            provider="zaad",
+            currency="SLSH",
+            amount_usd=2.0,
+            amount_local=28000.0,
+            sender_phone="634001122",
+            receiver_phone="637930329",
+            ussd_code="*220*637930329*28000#",
+        )
+        self.assertTrue(amounts_match(req_slsh, "SLSH", 28000.0))
+        self.assertFalse(amounts_match(req_slsh, "SLSH", 20000.0))
 
 
 if __name__ == "__main__":

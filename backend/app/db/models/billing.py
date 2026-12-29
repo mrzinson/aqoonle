@@ -8,6 +8,7 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     String,
+    Text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -77,3 +78,35 @@ class PaymentRequest(Base):
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     user = relationship("User", back_populates="payment_requests")
+
+
+class SmsReceipt(Base):
+    """Persisted incoming mobile-money SMS receipt for replay-safe auto-verification."""
+
+    __tablename__ = "sms_receipts"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    tx_ref: Mapped[str | None] = mapped_column(String(64), unique=True, index=True, nullable=True)
+    sms_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    provider: Mapped[str] = mapped_column(String(30), index=True, nullable=False)  # zaad, edahab, evc_plus
+    currency: Mapped[str] = mapped_column(String(10), nullable=False)  # USD, SLSH
+    amount: Mapped[float] = mapped_column(Float, nullable=False)
+    sender_phone_last9: Mapped[str] = mapped_column(String(12), index=True, nullable=False)
+    sender_name: Mapped[str | None] = mapped_column(String(140), nullable=True)
+    sender_header: Mapped[str] = mapped_column(String(64), nullable=False)
+    raw_text: Mapped[str] = mapped_column(Text, nullable=False)
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+    status: Mapped[str] = mapped_column(
+        String(20), default="unmatched", index=True, nullable=False
+    )  # unmatched, matched, dry_run, ignored
+    matched_payment_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("payment_requests.id", ondelete="SET NULL"),
+        index=True,
+        nullable=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )

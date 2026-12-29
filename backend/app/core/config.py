@@ -53,6 +53,13 @@ class Settings(BaseSettings):
     SUPPORT_WHATSAPP_NUMBER: str = "+252637930329"
     SLSH_RATE: int = 14000
 
+    # SMS Auto-Pay Verification
+    SMS_WEBHOOK_SECRET: str | None = None
+    AUTO_PAY_ENABLED: bool = True
+    AUTO_PAY_DRY_RUN: bool = True
+    AUTO_PAY_MAX_USD: float = 6.50
+    AUTO_PAY_WINDOW_MINUTES: int = 120
+
     # Qdrant Cloud
     QDRANT_URL: str | None = None
     QDRANT_API_KEY: str | None = None

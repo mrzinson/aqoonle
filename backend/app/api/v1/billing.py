@@ -24,6 +24,11 @@ from app.services.billing_service import (
     compute_ussd_and_amount,
     get_or_create_subscription,
 )
+from app.services.sms_autopay_service import (
+    ingest_incoming_sms,
+    try_auto_match_new_payment,
+    verify_sms_webhook_auth,
+)
 from app.services.telegram_billing_bot import (
     answer_and_update_telegram_callback,
     send_payment_approval_message,
@@ -48,6 +53,24 @@ async def get_billing_status(
         .limit(1)
     )
     latest_payment = latest_res.scalar_one_or_none()
+
+    active_provider: str | None = None
+    if sub.plan != "free_trial":
+        if latest_payment is not None and latest_payment.status == "approved":
+            active_provider = latest_payment.provider
+        else:
+            approved_res = await db.execute(
+                select(PaymentRequest.provider)
+                .where(
+                    PaymentRequest.user_id == current_user.id,
+                    PaymentRequest.status == "approved",
+                )
+                .order_by(desc(PaymentRequest.id))
+                .limit(1)
+            )
+            active_provider = approved_res.scalar_one_or_none()
+
+    snapshot["active_provider"] = active_provider
     snapshot["latest_payment"] = (
         PaymentRequestResponse.model_validate(latest_payment) if latest_payment else None
     )
@@ -117,22 +140,24 @@ async def submit_manual_payment(
         await db.commit()
     await db.refresh(payment)
 
-    tg_msg_id = await send_payment_approval_message(
-        payment_id=payment.id,
-        student_name=current_user.name or "Student",
-        student_contact=current_user.phone or current_user.email or f"user#{current_user.id}",
-        plan=payment.plan,
-        provider=payment.provider,
-        currency=payment.currency,
-        amount_usd=payment.amount_usd,
-        amount_local=payment.amount_local,
-        sender_phone=payment.sender_phone,
-        receiver_phone=payment.receiver_phone,
-    )
-    if tg_msg_id is not None:
-        payment.telegram_message_id = tg_msg_id
-        await db.commit()
-        await db.refresh(payment)
+    auto_matched = await try_auto_match_new_payment(db, payment)
+    if not auto_matched:
+        tg_msg_id = await send_payment_approval_message(
+            payment_id=payment.id,
+            student_name=current_user.name or "Student",
+            student_contact=current_user.phone or current_user.email or f"user#{current_user.id}",
+            plan=payment.plan,
+            provider=payment.provider,
+            currency=payment.currency,
+            amount_usd=payment.amount_usd,
+            amount_local=payment.amount_local,
+            sender_phone=payment.sender_phone,
+            receiver_phone=payment.receiver_phone,
+        )
+        if tg_msg_id is not None:
+            payment.telegram_message_id = tg_msg_id
+            await db.commit()
+    await db.refresh(payment)
 
     return payment
 
@@ -229,3 +254,81 @@ async def telegram_billing_webhook(
     if isinstance(cq, dict):
         await process_telegram_callback(db, cq)
     return {"ok": True}
+
+
+_last_sms_gateway_heartbeat: datetime | None = None
+
+
+@router.post("/sms-webhook")
+async def sms_gateway_webhook(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    x_webhook_secret: Annotated[str | None, Header()] = None,
+    x_signature: Annotated[str | None, Header()] = None,
+):
+    """Receives forwarded mobile-money SMS from Android SMS Gateway / MacroDroid."""
+    global _last_sms_gateway_heartbeat
+    raw_body = await request.body()
+    if not verify_sms_webhook_auth(
+        raw_body=raw_body,
+        header_secret=x_webhook_secret,
+        signature_header=x_signature,
+    ):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid SMS webhook secret.")
+
+    _last_sms_gateway_heartbeat = datetime.now(UTC)
+    payload: dict[str, Any] = await request.json()
+    inner = payload.get("payload") if isinstance(payload.get("payload"), dict) else payload
+
+    raw_text = str(
+        inner.get("message") or inner.get("text") or inner.get("body") or payload.get("message") or ""
+    )
+    sender_header = str(
+        inner.get("phoneNumber")
+        or inner.get("sender")
+        or inner.get("from")
+        or payload.get("sender")
+        or ""
+    )
+
+    received_at: datetime | None = None
+    raw_ts = inner.get("receivedAt") or payload.get("receivedAt")
+    if isinstance(raw_ts, str) and raw_ts.strip():
+        try:
+            received_at = datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
+        except ValueError:
+            received_at = None
+
+    result = await ingest_incoming_sms(
+        db,
+        raw_text=raw_text,
+        sender_header=sender_header,
+        received_at=received_at,
+    )
+    return {
+        "ok": True,
+        "outcome": result.outcome,
+        "payment_id": result.payment_id,
+        "receipt_id": result.receipt_id,
+        "reason": result.reason,
+    }
+
+
+@router.post("/sms-heartbeat")
+async def sms_gateway_heartbeat(
+    request: Request,
+    x_webhook_secret: Annotated[str | None, Header()] = None,
+    x_signature: Annotated[str | None, Header()] = None,
+):
+    """Lightweight liveness ping from the Android SMS gateway phone."""
+    global _last_sms_gateway_heartbeat
+    raw_body = await request.body()
+    if not verify_sms_webhook_auth(
+        raw_body=raw_body,
+        header_secret=x_webhook_secret,
+        signature_header=x_signature,
+    ):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid SMS webhook secret.")
+
+    _last_sms_gateway_heartbeat = datetime.now(UTC)
+    return {"ok": True, "last_seen": _last_sms_gateway_heartbeat.isoformat()}

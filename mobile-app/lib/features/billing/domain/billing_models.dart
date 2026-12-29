@@ -68,6 +68,7 @@ class BillingStatusModel {
   final int daysLeft;
   final String supportWhatsapp;
   final int slshRate;
+  final String? activeProvider;
   final PaymentRequestModel? latestPayment;
 
   const BillingStatusModel({
@@ -87,8 +88,21 @@ class BillingStatusModel {
     required this.daysLeft,
     required this.supportWhatsapp,
     this.slshRate = 14000,
+    this.activeProvider,
     this.latestPayment,
   });
+
+  /// Effective payment provider for the active subscription (`zaad`, `edahab`, `evc_plus`).
+  String? get resolvedProvider {
+    if (plan == 'free_trial') return null;
+    if (activeProvider != null && activeProvider!.isNotEmpty) {
+      return activeProvider;
+    }
+    if (latestPayment != null && latestPayment!.status == 'approved') {
+      return latestPayment!.provider;
+    }
+    return null;
+  }
 
   static const BillingStatusModel previewFallback = BillingStatusModel(
     plan: 'free_trial',
@@ -130,6 +144,7 @@ class BillingStatusModel {
       daysLeft: (json['days_left'] as num?)?.toInt() ?? 0,
       supportWhatsapp: (json['support_whatsapp'] as String?) ?? '+252637930329',
       slshRate: (json['slsh_rate'] as num?)?.toInt() ?? 14000,
+      activeProvider: json['active_provider'] as String?,
       latestPayment: latestJson is Map<String, dynamic>
           ? PaymentRequestModel.fromJson(latestJson)
           : null,

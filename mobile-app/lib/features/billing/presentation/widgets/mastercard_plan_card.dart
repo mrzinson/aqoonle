@@ -5,8 +5,8 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/widgets/aqoonle_logo.dart';
 import '../../domain/billing_models.dart';
 
-/// Animated Mastercard-inspired plan card displaying remaining balance ($ + %)
-/// and expiry without exposing internal margin/token math.
+/// Animated subscription pass card displaying remaining balance ($ + %),
+/// expiry, and the active mobile-money provider badge (Zaad, eDahab, EVC Plus).
 class MastercardPlanCard extends StatelessWidget {
   final BillingStatusModel status;
   final String studentName;
@@ -23,24 +23,43 @@ class MastercardPlanCard extends StatelessWidget {
     final isPro = status.plan == 'pro';
     final isPlus = status.plan == 'plus';
     final isFree = status.plan == 'free_trial';
+    final provider = status.resolvedProvider;
 
-    final List<Color> gradientColors = isPro
+    final List<Color> gradientColors = provider == 'zaad'
         ? [
-            const Color(0xFF1A1412),
-            const Color(0xFF332018),
-            const Color(0xFF1E1918)
+            const Color(0xFF101926),
+            const Color(0xFF1B2B40),
+            const Color(0xFF121822),
           ]
-        : isPlus
+        : provider == 'edahab'
             ? [
-                const Color(0xFF17181E),
-                const Color(0xFF26232B),
-                const Color(0xFF18191F)
+                const Color(0xFF121F18),
+                const Color(0xFF1C3024),
+                const Color(0xFF141B17),
               ]
-            : [
-                const Color(0xFF1D1E22),
-                const Color(0xFF2A2B30),
-                const Color(0xFF191A1E)
-              ];
+            : provider == 'evc_plus'
+                ? [
+                    const Color(0xFF111D22),
+                    const Color(0xFF182E35),
+                    const Color(0xFF13191D),
+                  ]
+                : isPro
+                    ? [
+                        const Color(0xFF1A1412),
+                        const Color(0xFF332018),
+                        const Color(0xFF1E1918),
+                      ]
+                    : isPlus
+                        ? [
+                            const Color(0xFF17181E),
+                            const Color(0xFF26232B),
+                            const Color(0xFF18191F),
+                          ]
+                        : [
+                            const Color(0xFF1D1E22),
+                            const Color(0xFF2A2B30),
+                            const Color(0xFF191A1E),
+                          ];
 
     final ratio = (status.remainingPercent / 100.0).clamp(0.0, 1.0);
     final trialLeft =
@@ -118,39 +137,8 @@ class MastercardPlanCard extends StatelessWidget {
                   ),
                 ),
               const Spacer(),
-              // Mastercard overlapping dual circles
-              SizedBox(
-                width: 44,
-                height: 26,
-                child: Stack(
-                  children: [
-                    Positioned(
-                      left: 0,
-                      child: Container(
-                        width: 26,
-                        height: 26,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color:
-                              const Color(0xFFEB001B).withValues(alpha: 0.88),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: 16,
-                      child: Container(
-                        width: 26,
-                        height: 26,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color:
-                              const Color(0xFFF79E1B).withValues(alpha: 0.88),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              // Dynamic mobile-money provider badge (Zaad / eDahab / EVC Plus)
+              _ActiveProviderPassBadge(provider: provider, isFree: isFree),
             ],
           ),
 
@@ -269,6 +257,64 @@ class MastercardPlanCard extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ActiveProviderPassBadge extends StatelessWidget {
+  final String? provider;
+  final bool isFree;
+
+  const _ActiveProviderPassBadge({
+    required this.provider,
+    required this.isFree,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final String? assetPath = switch (provider) {
+      'zaad' => 'assets/images/logo_zaad.png',
+      'edahab' => 'assets/images/logo_edahab.png',
+      'evc_plus' => 'assets/images/logo_evc_plus.png',
+      _ => null,
+    };
+
+    if (assetPath != null) {
+      return Container(
+        height: 30,
+        width: 64,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: CupertinoColors.white,
+          borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+          border: Border.all(
+            color: CupertinoColors.white.withValues(alpha: 0.4),
+            width: 0.6,
+          ),
+        ),
+        child: Image.asset(assetPath, fit: BoxFit.contain),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: CupertinoColors.white.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+        border: Border.all(
+          color: CupertinoColors.white.withValues(alpha: 0.18),
+          width: 0.6,
+        ),
+      ),
+      child: Text(
+        isFree ? 'TRIAL PASS' : 'AQOONLE',
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.8,
+          color: CupertinoColors.white.withValues(alpha: 0.82),
+        ),
       ),
     );
   }

@@ -45,4 +45,5 @@ class BillingStatusResponse(BaseModel):
     days_left: int
     support_whatsapp: str
     slsh_rate: int = 14000
+    active_provider: str | None = None
     latest_payment: PaymentRequestResponse | None = None

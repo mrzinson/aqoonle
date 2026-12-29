@@ -115,3 +115,58 @@ async def answer_and_update_telegram_callback(
                 )
     except Exception as exc:
         logger.warning("Telegram callback update failed: %s", exc)
+
+
+async def send_telegram_admin_notice(text: str) -> int | None:
+    """Sends a plain HTML notification message to the admin Telegram chat."""
+    settings = get_settings()
+    token = settings.TELEGRAM_BOT_TOKEN
+    chat_id = settings.TELEGRAM_ADMIN_CHAT_ID
+    if not token or not chat_id:
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            resp = await client.post(
+                f"https://api.telegram.org/bot{token}/sendMessage",
+                json={
+                    "chat_id": chat_id,
+                    "text": text,
+                    "parse_mode": "HTML",
+                },
+            )
+            if resp.status_code == 200:
+                return (resp.json().get("result") or {}).get("message_id")
+    except Exception as exc:
+        logger.warning("Telegram admin notice failed: %s", exc)
+    return None
+
+
+async def edit_telegram_payment_message(
+    *,
+    message_id: int | None,
+    updated_text: str,
+) -> None:
+    """Replaces an existing payment approval message (removing inline Approve/Reject buttons)."""
+    settings = get_settings()
+    token = settings.TELEGRAM_BOT_TOKEN
+    chat_id = settings.TELEGRAM_ADMIN_CHAT_ID
+    if not token or not chat_id:
+        return
+    if message_id is None:
+        await send_telegram_admin_notice(updated_text)
+        return
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            resp = await client.post(
+                f"https://api.telegram.org/bot{token}/editMessageText",
+                json={
+                    "chat_id": chat_id,
+                    "message_id": message_id,
+                    "text": updated_text,
+                    "parse_mode": "HTML",
+                },
+            )
+            if resp.status_code != 200:
+                await send_telegram_admin_notice(updated_text)
+    except Exception as exc:
+        logger.warning("Telegram editMessageText failed: %s", exc)
