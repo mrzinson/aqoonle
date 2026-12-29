@@ -218,11 +218,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
         if (status == null) continue;
         final latest = status.latestPayment;
         final matchedId = latest != null && latest.id == created.id;
-        if ((matchedId && latest.status == 'approved') ||
-            (status.plan == widget.plan.id &&
-                status.isActive &&
-                !status.isExpired &&
-                latest?.status != 'rejected')) {
+        if (matchedId && latest.status == 'approved') {
           await _enterApprovedState();
           return;
         }
@@ -300,10 +296,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen>
     final matchedId =
         created != null && latest != null && latest.id == created.id;
     setState(() => _manualChecking = false);
-    if ((matchedId && latest.status == 'approved') ||
-        (status.plan == widget.plan.id &&
-            status.isActive &&
-            !status.isExpired)) {
+    if (matchedId && latest.status == 'approved') {
       await _enterApprovedState();
     } else if (matchedId && latest.status == 'rejected') {
       _enterFailedState(latest.adminNote);
