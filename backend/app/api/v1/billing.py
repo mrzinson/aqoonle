@@ -265,6 +265,7 @@ async def sms_gateway_webhook(
     db: Annotated[AsyncSession, Depends(get_db)],
     x_webhook_secret: Annotated[str | None, Header()] = None,
     x_signature: Annotated[str | None, Header()] = None,
+    x_timestamp: Annotated[str | None, Header()] = None,
 ):
     """Receives forwarded mobile-money SMS from Android SMS Gateway / MacroDroid."""
     global _last_sms_gateway_heartbeat
@@ -273,6 +274,7 @@ async def sms_gateway_webhook(
         raw_body=raw_body,
         header_secret=x_webhook_secret,
         signature_header=x_signature,
+        timestamp_header=x_timestamp,
     ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid SMS webhook secret.")
 
@@ -319,6 +321,7 @@ async def sms_gateway_heartbeat(
     request: Request,
     x_webhook_secret: Annotated[str | None, Header()] = None,
     x_signature: Annotated[str | None, Header()] = None,
+    x_timestamp: Annotated[str | None, Header()] = None,
 ):
     """Lightweight liveness ping from the Android SMS gateway phone."""
     global _last_sms_gateway_heartbeat
@@ -327,6 +330,7 @@ async def sms_gateway_heartbeat(
         raw_body=raw_body,
         header_secret=x_webhook_secret,
         signature_header=x_signature,
+        timestamp_header=x_timestamp,
     ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid SMS webhook secret.")
 

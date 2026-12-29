@@ -182,6 +182,7 @@ def verify_sms_webhook_auth(
     raw_body: bytes,
     header_secret: str | None,
     signature_header: str | None,
+    timestamp_header: str | None = None,
 ) -> bool:
     settings = get_settings()
     secret = settings.SMS_WEBHOOK_SECRET
@@ -195,7 +196,13 @@ def verify_sms_webhook_auth(
         sig = signature_header.strip()
         if sig.startswith("sha256="):
             sig = sig[7:]
-        expected = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+        # Support both plain raw_body HMAC and android-sms-gateway (raw_body + X-Timestamp)
+        signed_payload = (
+            raw_body + timestamp_header.strip().encode("utf-8")
+            if timestamp_header
+            else raw_body
+        )
+        expected = hmac.new(secret.encode("utf-8"), signed_payload, hashlib.sha256).hexdigest()
         if hmac.compare_digest(sig.lower(), expected.lower()):
             return True
     return False
