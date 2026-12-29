@@ -529,9 +529,9 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                 const CupertinoActivityIndicator(radius: 14),
                 const SizedBox(height: AppSpacing.s12),
                 Text(
-                  pct != null
-                      ? 'Waa la soo furayaa... $pct%'
-                      : 'Waa la soo furayaa...',
+                  pct != null && pct > 0
+                      ? 'Bogga waa la soo furayaa... $pct%'
+                      : 'Bogga waa la soo furayaa...',
                   style: AppTypography.headline(context),
                 ),
                 if (mbTotal != null) ...[
@@ -638,6 +638,9 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                                     Uri.parse(widget.pdfUrl),
                                     controller: _controller,
                                     params: viewerParams,
+                                    preferRangeAccess: true,
+                                    useProgressiveLoading: true,
+                                    timeout: const Duration(seconds: 25),
                                   ),
                           ),
                         ),
