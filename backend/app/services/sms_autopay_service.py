@@ -5,7 +5,8 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, or_, select
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -264,12 +265,17 @@ async def ingest_incoming_sms(
         return SmsIngestResult(outcome="ignored", reason="unrecognized_format")
 
     sms_hash = compute_sms_hash(sender_header, raw_text)
-    existing_res = await db.execute(
-        select(SmsReceipt).where(
-            (SmsReceipt.sms_hash == sms_hash)
-            | ((SmsReceipt.tx_ref == parsed.tx_ref) if parsed.tx_ref else False)
-        )
-    )
+    if parsed.tx_ref:
+        dup_filter = or_(SmsReceipt.sms_hash == sms_hash, SmsReceipt.tx_ref == parsed.tx_ref)
+    else:
+        dup_filter = SmsReceipt.sms_hash == sms_hash
+
+    try:
+        existing_res = await db.execute(select(SmsReceipt).where(dup_filter))
+    except OperationalError:
+        await db.rollback()
+        existing_res = await db.execute(select(SmsReceipt).where(dup_filter))
+
     if existing_res.scalar_one_or_none() is not None:
         return SmsIngestResult(outcome="duplicate", reason="already_processed")
 
@@ -288,7 +294,15 @@ async def ingest_incoming_sms(
         status="unmatched",
     )
     db.add(receipt)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        return SmsIngestResult(outcome="duplicate", reason="already_processed")
+    except OperationalError:
+        await db.rollback()
+        db.add(receipt)
+        await db.commit()
     await db.refresh(receipt)
 
     window_start = ts - timedelta(minutes=settings.AUTO_PAY_WINDOW_MINUTES)

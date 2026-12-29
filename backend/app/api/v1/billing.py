@@ -1,6 +1,9 @@
+import json
 import logging
+import re
 from datetime import UTC, datetime
 from typing import Annotated, Any
+from urllib.parse import parse_qs
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlalchemy import desc, select
@@ -259,6 +262,46 @@ async def telegram_billing_webhook(
 _last_sms_gateway_heartbeat: datetime | None = None
 
 
+def _parse_sms_webhook_payload(raw_body: bytes, content_type: str = "") -> dict[str, Any]:
+    """Parses JSON or MacroDroid unescaped-newline JSON / form payloads safely."""
+    text = raw_body.decode("utf-8", errors="replace").strip()
+    if not text:
+        return {}
+
+    # 1. Strict JSON
+    try:
+        data = json.loads(text)
+        if isinstance(data, dict):
+            return data
+    except json.JSONDecodeError:
+        pass
+
+    # 2. Lenient JSON (handles unescaped \n / \r / \t inside MacroDroid [sms_message])
+    try:
+        data = json.loads(text, strict=False)
+        if isinstance(data, dict):
+            return data
+    except json.JSONDecodeError:
+        pass
+
+    # 3. Form-urlencoded fallback
+    if "application/x-www-form-urlencoded" in content_type.lower() or (
+        not text.startswith("{") and "=" in text
+    ):
+        qs = parse_qs(text, keep_blank_values=True)
+        return {k: v[0] for k, v in qs.items() if v}
+
+    # 4. Last-resort extraction if unescaped double-quotes existed inside [sms_message]
+    sender_m = re.search(r'"sender"\s*:\s*"([^"]*)"', text)
+    msg_m = re.search(r'"message"\s*:\s*"(.*)"\s*\}\s*$', text, re.DOTALL)
+    if msg_m:
+        return {
+            "sender": sender_m.group(1) if sender_m else "",
+            "message": msg_m.group(1),
+        }
+    return {}
+
+
 @router.post("/sms-webhook")
 async def sms_gateway_webhook(
     request: Request,
@@ -279,7 +322,7 @@ async def sms_gateway_webhook(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid SMS webhook secret.")
 
     _last_sms_gateway_heartbeat = datetime.now(UTC)
-    payload: dict[str, Any] = await request.json()
+    payload = _parse_sms_webhook_payload(raw_body, request.headers.get("content-type", ""))
     inner = payload.get("payload") if isinstance(payload.get("payload"), dict) else payload
 
     raw_text = str(

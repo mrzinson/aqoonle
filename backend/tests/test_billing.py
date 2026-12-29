@@ -2,6 +2,7 @@ import unittest
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
+from app.api.v1.billing import _parse_sms_webhook_payload
 from app.db.models.billing import PaymentRequest, Subscription
 from app.services.billing_service import (
     _FreeTrialKeyPool,
@@ -160,6 +161,22 @@ class BillingServiceTests(unittest.TestCase):
         )
         self.assertTrue(amounts_match(req_slsh, "SLSH", 28000.0))
         self.assertFalse(amounts_match(req_slsh, "SLSH", 20000.0))
+
+    def test_macrodroid_unescaped_newlines_and_quotes_payload(self):
+        raw_with_newline = (
+            b'{"sender": "ZAAD", "message": "[-[--ZAAD SHILLING--]-] Tix: 1234567, '
+            b'Waxaad SLSH7,000 ka heshay JAAMAC (633565361)\nHadhaagaaga: SLSH10,000"}'
+        )
+        parsed = _parse_sms_webhook_payload(raw_with_newline, "application/json")
+        self.assertEqual(parsed["sender"], "ZAAD")
+        self.assertIn("SLSH7,000", parsed["message"])
+
+        raw_with_quotes = (
+            b'{"sender": "ZAAD", "message": "Waxaad $2 ka heshay "CALI" (634001122)"}'
+        )
+        parsed2 = _parse_sms_webhook_payload(raw_with_quotes, "application/json")
+        self.assertEqual(parsed2["sender"], "ZAAD")
+        self.assertIn("634001122", parsed2["message"])
 
 
 if __name__ == "__main__":
