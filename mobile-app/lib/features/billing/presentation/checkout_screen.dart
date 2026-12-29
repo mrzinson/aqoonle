@@ -288,16 +288,19 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  /// Liquid Glass wrapper matching Aqoonle's visual system
+  /// Liquid Glass card wrapper with generous iOS-native rounding.
   Widget _glassCard(BuildContext context,
-      {required Widget child, EdgeInsets? padding, VoidCallback? onTap}) {
+      {required Widget child,
+      EdgeInsets? padding,
+      VoidCallback? onTap,
+      double radius = 24}) {
     final isDark = AppColors.isDark(context);
     final inner = ClipRRect(
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(radius),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
         child: Container(
-          padding: padding ?? const EdgeInsets.all(16),
+          padding: padding ?? const EdgeInsets.all(18),
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topLeft,
@@ -308,15 +311,15 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       const Color(0xFF16161B).withValues(alpha: 0.90),
                     ]
                   : [
-                      CupertinoColors.white.withValues(alpha: 0.88),
-                      const Color(0xFFF6F6F9).withValues(alpha: 0.82),
+                      CupertinoColors.white.withValues(alpha: 0.90),
+                      const Color(0xFFF6F6F9).withValues(alpha: 0.84),
                     ],
             ),
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(radius),
             border: Border.all(
               color: isDark
                   ? CupertinoColors.white.withValues(alpha: 0.14)
-                  : CupertinoColors.white.withValues(alpha: 0.90),
+                  : CupertinoColors.white.withValues(alpha: 0.92),
               width: 0.9,
             ),
             boxShadow: [
@@ -343,7 +346,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  /// STEP 1 — Payment Method Picker with authentic brand badges & Liquid Glass cards
+  /// STEP 1 — Payment Method Picker: full-width stacked Liquid Glass cards
+  /// with official telecom logos inside smooth pill frames (no AI-slop boxes).
   Widget _buildMethodStep(BuildContext context, Color accent) {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
@@ -356,43 +360,35 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         ),
         const SizedBox(height: 22),
         Padding(
-          padding: const EdgeInsets.only(left: 2, bottom: 10),
+          padding: const EdgeInsets.only(left: 4, bottom: 10),
           child: Text('MOBILE MONEY', style: AppTypography.caption(context)),
         ),
-        Row(
-          children: [
-            Expanded(
-              child: _methodCard(
-                context,
-                title: 'EVC Plus',
-                subtitle: 'Hormuud',
-                logo: const _ProviderLogoBadge(providerId: 'evc_plus'),
-                onTap: () => _selectLocal('evc_plus'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _methodCard(
-                context,
-                title: 'ZAAD',
-                subtitle: 'Telesom',
-                logo: const _ProviderLogoBadge(providerId: 'zaad'),
-                onTap: () => _selectLocal('zaad'),
-              ),
-            ),
-          ],
+        _methodCard(
+          context,
+          title: 'ZAAD Service',
+          subtitle: 'Telesom Mobile Money · USD & SL.Sh',
+          logo: const _ProviderLogoBadge(providerId: 'zaad'),
+          onTap: () => _selectLocal('zaad'),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         _methodCard(
           context,
           title: 'eDahab',
-          subtitle: 'Dahabshiil',
+          subtitle: 'Dahabshiil Mobile Money · USD & SL.Sh',
           logo: const _ProviderLogoBadge(providerId: 'edahab'),
           onTap: () => _selectLocal('edahab'),
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 12),
+        _methodCard(
+          context,
+          title: 'EVC Plus',
+          subtitle: 'Hormuud Mobile Money · USD',
+          logo: const _ProviderLogoBadge(providerId: 'evc_plus'),
+          onTap: () => _selectLocal('evc_plus'),
+        ),
+        const SizedBox(height: 24),
         Padding(
-          padding: const EdgeInsets.only(left: 2, bottom: 10),
+          padding: const EdgeInsets.only(left: 4, bottom: 10),
           child: Text('ONLINE CARD', style: AppTypography.caption(context)),
         ),
         _methodCard(
@@ -401,7 +397,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           subtitle: 'Visa & Mastercard',
           logo: const _ProviderLogoBadge(providerId: 'card'),
           trailing: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
               color: accent.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
@@ -431,12 +427,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }) {
     return _glassCard(
       context,
+      radius: 26,
       onTap: onTap,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(
         children: [
           logo,
-          const SizedBox(width: 12),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -444,7 +441,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 Text(
                   title,
                   style: TextStyle(
-                    fontSize: 15,
+                    fontSize: 16,
                     fontWeight: FontWeight.w700,
                     color: AppColors.label(context),
                   ),
@@ -452,13 +449,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: AppTypography.caption(context),
+                  style: AppTypography.footnote(context),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
           ),
+          const SizedBox(width: 8),
           if (trailing != null)
             trailing
           else
@@ -522,7 +520,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
         _glassCard(
           context,
-          padding: const EdgeInsets.all(18),
+          radius: 26,
+          padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -934,7 +933,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 }
 
-/// Brand emblem badges for Somali telecom providers and Visa/Mastercard.
+/// Official Somali telecom & card logo rendered inside a smooth pill capsule
+/// (no blocky half-square containers).
 class _ProviderLogoBadge extends StatelessWidget {
   final String providerId;
 
@@ -944,79 +944,79 @@ class _ProviderLogoBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     if (providerId == 'card') {
       return Container(
-        width: 40,
+        width: 72,
         height: 40,
         decoration: BoxDecoration(
           color: const Color(0xFF14151A),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+          border: Border.all(
+            color: CupertinoColors.white.withValues(alpha: 0.14),
+            width: 0.6,
+          ),
         ),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Positioned(
-              left: 8,
-              child: Container(
-                width: 15,
-                height: 15,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFEB001B),
-                  shape: BoxShape.circle,
+        child: Center(
+          child: SizedBox(
+            width: 30,
+            height: 20,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned(
+                  left: 0,
+                  child: Container(
+                    width: 18,
+                    height: 18,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFEB001B),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            Positioned(
-              right: 8,
-              child: Container(
-                width: 15,
-                height: 15,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF79E1B).withValues(alpha: 0.90),
-                  shape: BoxShape.circle,
+                Positioned(
+                  right: 0,
+                  child: Container(
+                    width: 18,
+                    height: 18,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF79E1B).withValues(alpha: 0.92),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
-          ],
+          ),
         ),
       );
     }
 
-    final Color bg;
-    final Color fg;
-    final String glyph;
-
+    final String assetPath;
     switch (providerId) {
       case 'evc_plus':
-        bg = const Color(0xFF00A859); // Hormuud green
-        fg = CupertinoColors.white;
-        glyph = 'E+';
+        assetPath = 'assets/images/logo_evc_plus.png';
         break;
       case 'edahab':
-        bg = const Color(0xFFE0A100); // Dahabshiil gold
-        fg = const Color(0xFF121214);
-        glyph = 'eD';
+        assetPath = 'assets/images/logo_edahab.png';
         break;
-      default: // zaad
-        bg = const Color(0xFF0066CC); // Telesom blue
-        fg = CupertinoColors.white;
-        glyph = 'Z';
+      default:
+        assetPath = 'assets/images/logo_zaad.png';
     }
 
     return Container(
-      width: 40,
+      width: 72,
       height: 40,
-      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(
-        glyph,
-        style: TextStyle(
-          color: fg,
-          fontSize: 15,
-          fontWeight: FontWeight.w900,
-          letterSpacing: -0.5,
+        color: CupertinoColors.white,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+        border: Border.all(
+          color: AppColors.separator(context),
+          width: 0.5,
         ),
+      ),
+      child: Image.asset(
+        assetPath,
+        fit: BoxFit.contain,
       ),
     );
   }
