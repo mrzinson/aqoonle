@@ -44,4 +44,5 @@ class BillingStatusResponse(BaseModel):
     expires_at: datetime | None = None
     days_left: int
     support_whatsapp: str
+    slsh_rate: int = 14000
     latest_payment: PaymentRequestResponse | None = None

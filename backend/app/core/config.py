@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     TELEGRAM_ADMIN_CHAT_ID: str | None = None
     TELEGRAM_WEBHOOK_SECRET: str | None = None
     SUPPORT_WHATSAPP_NUMBER: str = "+252637930329"
+    SLSH_RATE: int = 14000
 
     # Qdrant Cloud
     QDRANT_URL: str | None = None

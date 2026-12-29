@@ -67,6 +67,7 @@ class BillingStatusModel {
   final DateTime? expiresAt;
   final int daysLeft;
   final String supportWhatsapp;
+  final int slshRate;
   final PaymentRequestModel? latestPayment;
 
   const BillingStatusModel({
@@ -85,6 +86,7 @@ class BillingStatusModel {
     this.expiresAt,
     required this.daysLeft,
     required this.supportWhatsapp,
+    this.slshRate = 14000,
     this.latestPayment,
   });
 
@@ -103,6 +105,7 @@ class BillingStatusModel {
     trialDailyLimit: 5,
     daysLeft: 0,
     supportWhatsapp: '+252637930329',
+    slshRate: 14000,
   );
 
   factory BillingStatusModel.fromJson(Map<String, dynamic> json) {
@@ -126,6 +129,7 @@ class BillingStatusModel {
           : null,
       daysLeft: (json['days_left'] as num?)?.toInt() ?? 0,
       supportWhatsapp: (json['support_whatsapp'] as String?) ?? '+252637930329',
+      slshRate: (json['slsh_rate'] as num?)?.toInt() ?? 14000,
       latestPayment: latestJson is Map<String, dynamic>
           ? PaymentRequestModel.fromJson(latestJson)
           : null,

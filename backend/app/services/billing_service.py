@@ -88,9 +88,10 @@ def compute_ussd_and_amount(plan: str, provider: str, currency: str) -> tuple[st
     if currency not in prov_cfg["currencies"]:
         raise ValueError(f"Currency {currency} is not supported for {provider}")
 
+    rate = get_settings().SLSH_RATE
     amount_usd = float(plan_cfg["price_usd"])
     if currency == "SLSH":
-        amount_local = float(int(round(amount_usd * SLSH_RATE)))
+        amount_local = float(int(round(amount_usd * rate)))
         amount_str = str(int(amount_local))
     else:
         amount_local = amount_usd
@@ -210,6 +211,7 @@ def build_billing_snapshot(sub: Subscription) -> dict[str, Any]:
             "expires_at": None,
             "days_left": 0,
             "support_whatsapp": settings.SUPPORT_WHATSAPP_NUMBER,
+            "slsh_rate": settings.SLSH_RATE,
         }
 
     plan_cfg = PLANS.get(sub.plan, PLANS["starter"])
@@ -240,6 +242,7 @@ def build_billing_snapshot(sub: Subscription) -> dict[str, Any]:
         "expires_at": expires_at,
         "days_left": days_left,
         "support_whatsapp": settings.SUPPORT_WHATSAPP_NUMBER,
+        "slsh_rate": settings.SLSH_RATE,
     }
 
 

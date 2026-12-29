@@ -6,6 +6,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/network/auth_api_service.dart';
@@ -324,27 +325,39 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                   const SizedBox(height: AppSpacing.s20),
                 ],
 
-                // Editorial Hero Headline (matching reference aesthetic)
+                // Editorial Slogan Headline in Instrument Serif
                 Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: AppSpacing.s24,
                   ),
                   child: Column(
                     children: [
-                      Text(
-                        'Baro sidii\nXariif.',
+                      RichText(
                         textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 36,
-                          fontWeight: FontWeight.w800,
-                          height: 1.06,
-                          letterSpacing: -1.1,
-                          color: AppColors.label(context),
+                        text: TextSpan(
+                          style: GoogleFonts.instrumentSerif(
+                            fontSize: 42,
+                            fontWeight: FontWeight.w400,
+                            height: 1.02,
+                            letterSpacing: -0.6,
+                            color: AppColors.label(context),
+                          ),
+                          children: [
+                            const TextSpan(text: 'Baro '),
+                            TextSpan(
+                              text: 'faham',
+                              style: TextStyle(
+                                fontStyle: FontStyle.italic,
+                                color: accent,
+                              ),
+                            ),
+                            const TextSpan(text: ',\nha baran xafid.'),
+                          ],
                         ),
                       ),
                       const SizedBox(height: AppSpacing.s8),
                       Text(
-                        'Hel buugaagta manhajka, Ask Aqoonle, imtixaannadii hore, iyo Study Coach hal qorshe gudihiis.',
+                        'Dooro qorshaha kuu furaya buugaagta, Ask Aqoonle, imtixaannada, iyo Study Coach.',
                         textAlign: TextAlign.center,
                         style: AppTypography.subhead(context).copyWith(
                           height: 1.38,
@@ -355,14 +368,15 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                 ),
                 const SizedBox(height: AppSpacing.s20),
 
-                // Full-bleed horizontal carousel with peeking, scaled side cards
+                // Smooth Liquid-Glass Horizontal Carousel with gliding depth & peek
                 SizedBox(
-                  height: 540,
+                  height: 556,
                   child: AnimatedBuilder(
                     animation: _pageController,
                     builder: (context, _) {
                       return PageView.builder(
                         controller: _pageController,
+                        physics: const BouncingScrollPhysics(),
                         itemCount: BillingApiService.plans.length,
                         clipBehavior: Clip.none,
                         onPageChanged: (idx) {
@@ -377,50 +391,57 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                             page = _pageController.page ?? page;
                           }
                           final dist = (page - index).abs().clamp(0.0, 1.0);
-                          final scale = 1.0 - (dist * 0.11);
-                          final opacity = 1.0 - (dist * 0.38);
+                          final eased = Curves.easeOut.transform(dist);
+                          final scale = 1.0 - (eased * 0.12);
+                          final liftY = eased * 12.0;
+                          final opacity = 1.0 - (eased * 0.36);
 
-                          return Transform.scale(
-                            scale: scale,
-                            alignment: Alignment.center,
-                            child: Opacity(
-                              opacity: opacity,
-                              child: Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 6),
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.translucent,
-                                  onTap: index == _activeCardIndex
-                                      ? null
-                                      : () => _pageController.animateToPage(
-                                            index,
-                                            duration: const Duration(
-                                                milliseconds: 300),
-                                            curve: Curves.easeOutCubic,
+                          return Transform.translate(
+                            offset: Offset(0, liftY),
+                            child: Transform.scale(
+                              scale: scale,
+                              alignment: Alignment.center,
+                              child: Opacity(
+                                opacity: opacity,
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 5),
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.translucent,
+                                    onTap: index == _activeCardIndex
+                                        ? null
+                                        : () => _pageController.animateToPage(
+                                              index,
+                                              duration: const Duration(
+                                                  milliseconds: 360),
+                                              curve: Curves.easeOutCubic,
+                                            ),
+                                    child: _PlanOptionCard(
+                                      plan: plan,
+                                      features: _featuresForPlan(plan.id),
+                                      isActiveCenter: index == _activeCardIndex,
+                                      isCurrent: billing.plan == plan.id &&
+                                          billing.isActive,
+                                      isDowngradeLocked: billing.isActive &&
+                                          _planRank(plan.id) < currentRank,
+                                      activePlanName: billing.planName,
+                                      accent: accent,
+                                      onSelect: () async {
+                                        final created =
+                                            await Navigator.of(context)
+                                                .push<PaymentRequestModel>(
+                                          CupertinoPageRoute(
+                                            builder: (_) => CheckoutScreen(
+                                              plan: plan,
+                                              slshRate: billing.slshRate,
+                                            ),
                                           ),
-                                  child: _PlanOptionCard(
-                                    plan: plan,
-                                    features: _featuresForPlan(plan.id),
-                                    isActiveCenter: index == _activeCardIndex,
-                                    isCurrent: billing.plan == plan.id &&
-                                        billing.isActive,
-                                    isDowngradeLocked: billing.isActive &&
-                                        _planRank(plan.id) < currentRank,
-                                    activePlanName: billing.planName,
-                                    accent: accent,
-                                    onSelect: () async {
-                                      final created =
-                                          await Navigator.of(context)
-                                              .push<PaymentRequestModel>(
-                                        CupertinoPageRoute(
-                                          builder: (_) =>
-                                              CheckoutScreen(plan: plan),
-                                        ),
-                                      );
-                                      if (created != null && mounted) {
-                                        await _refreshStatus();
-                                      }
-                                    },
+                                        );
+                                        if (created != null && mounted) {
+                                          await _refreshStatus();
+                                        }
+                                      },
+                                    ),
                                   ),
                                 ),
                               ),
@@ -618,11 +639,14 @@ class _PlanOptionCard extends StatelessWidget {
     final isPro = plan.id == 'pro';
     final badgeText = isCurrent
         ? 'Active'
-        : (isPlus ? 'Popular' : (isPro ? 'Best Value' : null));
+        : (isPro ? 'Save 20%' : (isPlus ? 'Popular' : null));
+    final originalPrice = isPro ? '\$7.50' : null;
 
     final borderColor = (isCurrent || (isActiveCenter && (isPlus || isPro)))
-        ? accent.withValues(alpha: isCurrent ? 0.90 : 0.55)
-        : AppColors.separator(context);
+        ? accent.withValues(alpha: isCurrent ? 0.88 : 0.52)
+        : (isDark
+            ? CupertinoColors.white.withValues(alpha: 0.16)
+            : CupertinoColors.white.withValues(alpha: 0.85));
 
     final periodLines = plan.id == 'starter'
         ? 'per 7 days\none-time pass'
@@ -631,224 +655,243 @@ class _PlanOptionCard extends StatelessWidget {
             : 'per 45 days\n100% ad-free';
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
       decoration: BoxDecoration(
-        color: AppColors.cardBackground(context),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: borderColor,
-          width: isCurrent ? 1.5 : 0.9,
-        ),
+        borderRadius: BorderRadius.circular(26),
         boxShadow: isActiveCenter
             ? [
                 BoxShadow(
-                  color: CupertinoColors.black
-                      .withValues(alpha: isDark ? 0.42 : 0.08),
-                  blurRadius: 28,
-                  offset: const Offset(0, 12),
+                  color: (isPro || isPlus ? accent : CupertinoColors.black)
+                      .withValues(alpha: isDark ? 0.24 : 0.14),
+                  blurRadius: 30,
+                  offset: const Offset(0, 14),
                 ),
               ]
             : null,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header: Plan Name + subtle pill badge
-          Row(
-            children: [
-              Text(
-                plan.name,
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.4,
-                  color: AppColors.label(context),
-                ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(26),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: isDark
+                    ? [
+                        const Color(0xFF202026).withValues(alpha: 0.88),
+                        const Color(0xFF141418).withValues(alpha: 0.94),
+                      ]
+                    : [
+                        CupertinoColors.white.withValues(alpha: 0.92),
+                        const Color(0xFFF9F6F4).withValues(alpha: 0.86),
+                      ],
               ),
-              if (badgeText != null) ...[
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isCurrent
-                        ? AppColors.success.withValues(alpha: 0.14)
-                        : accent.withValues(alpha: isPlus ? 0.12 : 0.14),
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
-                    border: Border.all(
-                      color: isCurrent
-                          ? AppColors.success.withValues(alpha: 0.5)
-                          : accent.withValues(alpha: 0.35),
-                      width: 0.7,
+              borderRadius: BorderRadius.circular(26),
+              border: Border.all(
+                color: borderColor,
+                width: isCurrent ? 1.5 : 1.0,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Header: Plan Name + subtle pill badge
+                Row(
+                  children: [
+                    Text(
+                      plan.name,
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.4,
+                        color: AppColors.label(context),
+                      ),
                     ),
+                    if (badgeText != null) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 3.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isCurrent
+                              ? AppColors.success.withValues(alpha: 0.14)
+                              : accent.withValues(alpha: 0.14),
+                          borderRadius:
+                              BorderRadius.circular(AppSpacing.radiusPill),
+                          border: Border.all(
+                            color: isCurrent
+                                ? AppColors.success.withValues(alpha: 0.5)
+                                : accent.withValues(alpha: 0.4),
+                            width: 0.7,
+                          ),
+                        ),
+                        child: Text(
+                          badgeText,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: isCurrent ? AppColors.success : accent,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  plan.id == 'starter'
+                      ? 'Ardayda bilowga ah ee chat-ka u baahan'
+                      : plan.id == 'plus'
+                          ? 'Qorshaha dhammaystiran ee waxbarashada'
+                          : '45 maalmood · Awoodda ugu sareysa',
+                  style: AppTypography.footnote(context).copyWith(
+                    color: AppColors.secondaryLabel(context),
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 16),
+
+                // Big editorial price + optional strikethrough discount + stacked period
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    if (originalPrice != null) ...[
+                      Text(
+                        originalPrice,
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.tertiaryLabel(context),
+                          decoration: TextDecoration.lineThrough,
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                    ],
+                    Text(
+                      '\$${plan.priceUsd.toStringAsFixed(2)}',
+                      style: TextStyle(
+                        fontSize: 38,
+                        fontWeight: FontWeight.w800,
+                        height: 1.0,
+                        letterSpacing: -1.2,
+                        color: AppColors.label(context),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      periodLines,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        height: 1.3,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.secondaryLabel(context),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+
+                // Pill CTA button matching Aqoonle design tokens
+                SizedBox(
+                  width: double.infinity,
+                  child: isDowngradeLocked
+                      ? IosSecondaryButton(
+                          label: 'Waxaad ku jirtaa $activePlanName',
+                          onPressed: null,
+                        )
+                      : isActiveCenter
+                          ? IosPrimaryButton(
+                              label: isCurrent
+                                  ? 'Cusboonaysii ${plan.name}'
+                                  : 'Get ${plan.name}',
+                              onPressed: onSelect,
+                            )
+                          : IosSecondaryButton(
+                              label: isCurrent
+                                  ? 'Cusboonaysii ${plan.name}'
+                                  : 'Get ${plan.name}',
+                              onPressed: onSelect,
+                            ),
+                ),
+                const SizedBox(height: 7),
+                Center(
                   child: Text(
-                    badgeText,
+                    'Hal arday oo keliya · Wax is-cusboonaysiin ah malaha',
                     style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: isCurrent ? AppColors.success : accent,
+                      fontSize: 10.5,
+                      color: AppColors.tertiaryLabel(context),
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  height: 0.7,
+                  color: AppColors.separator(context),
+                ),
+                const SizedBox(height: 12),
+
+                // Full inline checklist with checkmarks & X icons directly inside the card
+                Expanded(
+                  child: SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final item in features)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 7.5),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  item.included
+                                      ? CupertinoIcons.checkmark_circle_fill
+                                      : CupertinoIcons.xmark_circle_fill,
+                                  size: 16,
+                                  color: item.included
+                                      ? (isPlus || isPro
+                                          ? accent
+                                          : AppColors.success)
+                                      : AppColors.tertiaryLabel(context)
+                                          .withValues(alpha: 0.55),
+                                ),
+                                const SizedBox(width: 9),
+                                Expanded(
+                                  child: Text(
+                                    item.label,
+                                    style: TextStyle(
+                                      fontSize: 12.8,
+                                      fontWeight: item.included
+                                          ? FontWeight.w500
+                                          : FontWeight.w400,
+                                      color: item.included
+                                          ? AppColors.label(context)
+                                          : AppColors.tertiaryLabel(context),
+                                      decoration: item.included
+                                          ? null
+                                          : TextDecoration.lineThrough,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
               ],
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            plan.id == 'starter'
-                ? 'Ardayda bilowga ah ee chat-ka u baahan'
-                : plan.id == 'plus'
-                    ? 'Qorshaha dhammaystiran ee waxbarashada'
-                    : 'Awoodda ugu sareysa & diyaar-garow buuxa',
-            style: AppTypography.footnote(context).copyWith(
-              color: AppColors.secondaryLabel(context),
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 16),
-
-          // Big editorial price + stacked period label
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Text(
-                '\$${plan.priceUsd.toStringAsFixed(2)}',
-                style: TextStyle(
-                  fontSize: 38,
-                  fontWeight: FontWeight.w800,
-                  height: 1.0,
-                  letterSpacing: -1.2,
-                  color: AppColors.label(context),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                periodLines,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  height: 1.3,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.secondaryLabel(context),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          // Pill CTA button (matching reference card contrast)
-          SizedBox(
-            width: double.infinity,
-            child: isDowngradeLocked
-                ? CupertinoButton(
-                    color: AppColors.background(context),
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    onPressed: null,
-                    child: Text(
-                      'Waxaad ku jirtaa $activePlanName',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.secondaryLabel(context),
-                      ),
-                    ),
-                  )
-                : CupertinoButton(
-                    color: isActiveCenter
-                        ? (isPlus || isPro ? accent : AppColors.label(context))
-                        : AppColors.background(context),
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    onPressed: onSelect,
-                    child: Text(
-                      isCurrent
-                          ? 'Cusboonaysii ${plan.name}'
-                          : 'Get ${plan.name}',
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        color: isActiveCenter
-                            ? (isPlus || isPro
-                                ? CupertinoColors.white
-                                : AppColors.background(context))
-                            : AppColors.label(context),
-                      ),
-                    ),
-                  ),
-          ),
-          const SizedBox(height: 7),
-          Center(
-            child: Text(
-              'Hal arday oo keliya · Wax is-cusboonaysiin ah malaha',
-              style: TextStyle(
-                fontSize: 10.5,
-                color: AppColors.tertiaryLabel(context),
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
             ),
           ),
-          const SizedBox(height: 14),
-          Container(
-            height: 0.7,
-            color: AppColors.separator(context),
-          ),
-          const SizedBox(height: 12),
-
-          // Full inline checklist with checkmarks & X icons directly inside the card
-          Expanded(
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final item in features)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 7.5),
-                      child: Row(
-                        children: [
-                          Icon(
-                            item.included
-                                ? CupertinoIcons.checkmark_circle_fill
-                                : CupertinoIcons.xmark_circle_fill,
-                            size: 16,
-                            color: item.included
-                                ? (isPlus || isPro ? accent : AppColors.success)
-                                : AppColors.tertiaryLabel(context)
-                                    .withValues(alpha: 0.55),
-                          ),
-                          const SizedBox(width: 9),
-                          Expanded(
-                            child: Text(
-                              item.label,
-                              style: TextStyle(
-                                fontSize: 12.8,
-                                fontWeight: item.included
-                                    ? FontWeight.w500
-                                    : FontWeight.w400,
-                                color: item.included
-                                    ? AppColors.label(context)
-                                    : AppColors.tertiaryLabel(context),
-                                decoration: item.included
-                                    ? null
-                                    : TextDecoration.lineThrough,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

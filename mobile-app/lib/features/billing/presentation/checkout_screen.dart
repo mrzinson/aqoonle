@@ -5,20 +5,25 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../shared/widgets/ios_buttons.dart';
+import '../../../../shared/widgets/ios_glass_pill.dart';
 import '../../../../shared/widgets/ios_grouped_card.dart';
 import '../data/billing_api_service.dart';
 import '../domain/billing_models.dart';
 
-/// Step-by-step horizontal Checkout wizard:
-/// Step 1: Choose Payment Method (Zaad, eDahab, EVC Plus, or Card)
-/// Step 2: Currency + Send Money (Local) OR Blurred "Coming Soon" Card UI
-/// Step 3: Enter Sender Phone & Submit (Local only)
+/// Step-by-step horizontal Checkout wizard using Aqoonle's Liquid Glass
+/// floating header and design tokens.
 class CheckoutScreen extends StatefulWidget {
   final BillingPlanSpec plan;
+  final int slshRate;
 
-  const CheckoutScreen({super.key, required this.plan});
+  const CheckoutScreen({
+    super.key,
+    required this.plan,
+    this.slshRate = BillingApiService.slshRate,
+  });
 
   @override
   State<CheckoutScreen> createState() => _CheckoutScreenState();
@@ -47,8 +52,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         orElse: () => BillingApiService.providers.first,
       );
 
-  int get _slshAmount =>
-      (widget.plan.priceUsd * BillingApiService.slshRate).round();
+  int get _slshAmount => (widget.plan.priceUsd * widget.slshRate).round();
 
   String get _displayAmount => _currency == 'SLSH'
       ? 'SL.Sh $_slshAmount'
@@ -74,7 +78,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     });
     _stepCtrl.animateToPage(
       index,
-      duration: const Duration(milliseconds: 280),
+      duration: const Duration(milliseconds: 320),
       curve: Curves.easeOutCubic,
     );
   }
@@ -88,7 +92,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     setState(() {
       _isCard = false;
       _providerId = providerId;
-      // Avoids crash on EVC Plus (only USD supported)
       if (!spec.supportsShilling) {
         _currency = 'USD';
       }
@@ -98,9 +101,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   void _selectCard() {
     HapticFeedback.selectionClick();
-    setState(() {
-      _isCard = true;
-    });
+    setState(() => _isCard = true);
     _goToStep(1);
   }
 
@@ -168,75 +169,89 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
     return CupertinoPageScaffold(
       backgroundColor: AppColors.background(context),
-      navigationBar: CupertinoNavigationBar(
-        leading: CupertinoButton(
-          padding: EdgeInsets.zero,
-          onPressed: () {
-            if (_step > 0) {
-              _goToStep(_step - 1);
-            } else {
-              Navigator.of(context).pop();
-            }
-          },
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(CupertinoIcons.back, color: accent),
-              const SizedBox(width: 2),
-              Text(_step > 0 ? 'Back' : 'Plans',
-                  style: TextStyle(color: accent, fontSize: 16)),
-            ],
-          ),
-        ),
-        middle: Text(
-            '${widget.plan.name} · \$${widget.plan.priceUsd.toStringAsFixed(2)}'),
-      ),
-      child: SafeArea(
-        child: Column(
-          children: [
-            // Horizontal step progress dots
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
-              child: Row(
-                children: List.generate(totalSteps, (i) {
-                  final active = i <= _step;
-                  return Expanded(
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 220),
-                      height: 4,
-                      margin:
-                          EdgeInsets.only(right: i == totalSteps - 1 ? 0 : 8),
-                      decoration: BoxDecoration(
-                        color: active ? accent : AppColors.separator(context),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                  );
-                }),
-              ),
-            ),
-
-            Expanded(
-              child: PageView(
-                controller: _stepCtrl,
-                physics: const NeverScrollableScrollPhysics(),
+      child: Stack(
+        children: [
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 66),
+              child: Column(
                 children: [
-                  _buildMethodStep(context, accent),
-                  _isCard
-                      ? _buildCardBlurredStep(context, accent)
-                      : _buildLocalSendStep(context, accent),
-                  _buildConfirmPhoneStep(context, accent),
+                  // Step progress indicator bar
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 4),
+                    child: Row(
+                      children: List.generate(totalSteps, (i) {
+                        final active = i <= _step;
+                        return Expanded(
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 240),
+                            height: 4,
+                            margin: EdgeInsets.only(
+                              right: i == totalSteps - 1 ? 0 : 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: active
+                                  ? accent
+                                  : AppColors.separator(context),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                  ),
+
+                  Expanded(
+                    child: PageView(
+                      controller: _stepCtrl,
+                      physics: const NeverScrollableScrollPhysics(),
+                      children: [
+                        _buildMethodStep(context, accent),
+                        _isCard
+                            ? _buildCardBlurredStep(context, accent)
+                            : _buildLocalSendStep(context, accent),
+                        _buildConfirmPhoneStep(context, accent),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
-          ],
-        ),
+          ),
+
+          // Aqoonle standard floating Liquid Glass header
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: IosFloatingHeader(
+              leading: IosGlassCircleButton(
+                icon: CupertinoIcons.back,
+                semanticLabel: 'Back',
+                onPressed: () {
+                  if (_step > 0) {
+                    _goToStep(_step - 1);
+                  } else {
+                    Navigator.of(context).pop();
+                  }
+                },
+              ),
+              title:
+                  '${widget.plan.name} · \$${widget.plan.priceUsd.toStringAsFixed(2)}',
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _stepHeader(BuildContext context, int num, String title,
-      {String? subtitle}) {
+  Widget _stepHeader(
+    BuildContext context,
+    int num,
+    String title, {
+    String? subtitle,
+  }) {
+    final accent = AppColors.primary(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -247,24 +262,21 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               height: 26,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: AppColors.label(context),
+                color: accent,
                 shape: BoxShape.circle,
               ),
               child: Text(
                 '$num',
-                style: TextStyle(
+                style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.background(context),
+                  color: CupertinoColors.white,
                 ),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: Text(
-                title,
-                style: AppTypography.title2(context),
-              ),
+              child: Text(title, style: AppTypography.title2(context)),
             ),
           ],
         ),
@@ -276,7 +288,62 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  /// STEP 1 — Payment Method Picker (clean mobile money & card tiles)
+  /// Liquid Glass wrapper matching Aqoonle's visual system
+  Widget _glassCard(BuildContext context,
+      {required Widget child, EdgeInsets? padding, VoidCallback? onTap}) {
+    final isDark = AppColors.isDark(context);
+    final inner = ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: Container(
+          padding: padding ?? const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: isDark
+                  ? [
+                      const Color(0xFF222228).withValues(alpha: 0.85),
+                      const Color(0xFF16161B).withValues(alpha: 0.90),
+                    ]
+                  : [
+                      CupertinoColors.white.withValues(alpha: 0.88),
+                      const Color(0xFFF6F6F9).withValues(alpha: 0.82),
+                    ],
+            ),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: isDark
+                  ? CupertinoColors.white.withValues(alpha: 0.14)
+                  : CupertinoColors.white.withValues(alpha: 0.90),
+              width: 0.9,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: CupertinoColors.black
+                    .withValues(alpha: isDark ? 0.28 : 0.05),
+                blurRadius: 18,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: child,
+        ),
+      ),
+    );
+    if (onTap == null) return inner;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: inner,
+    );
+  }
+
+  /// STEP 1 — Payment Method Picker with authentic brand badges & Liquid Glass cards
   Widget _buildMethodStep(BuildContext context, Color accent) {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
@@ -284,8 +351,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         _stepHeader(
           context,
           1,
-          'Payment method',
-          subtitle: 'Dooro habka aad ku bixinayso ${widget.plan.name} Plan.',
+          'Habka Lacag-bixinta',
+          subtitle: 'Dooro adeegga aad ku bixinayso ${widget.plan.name} Plan.',
         ),
         const SizedBox(height: 22),
         Padding(
@@ -298,8 +365,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               child: _methodCard(
                 context,
                 title: 'EVC Plus',
-                subtitle: 'Hormuud mobile money',
-                icon: CupertinoIcons.device_phone_portrait,
+                subtitle: 'Hormuud',
+                logo: const _ProviderLogoBadge(providerId: 'evc_plus'),
                 onTap: () => _selectLocal('evc_plus'),
               ),
             ),
@@ -308,8 +375,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               child: _methodCard(
                 context,
                 title: 'ZAAD',
-                subtitle: 'Telesom mobile money',
-                icon: CupertinoIcons.device_phone_portrait,
+                subtitle: 'Telesom',
+                logo: const _ProviderLogoBadge(providerId: 'zaad'),
                 onTap: () => _selectLocal('zaad'),
               ),
             ),
@@ -319,26 +386,33 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         _methodCard(
           context,
           title: 'eDahab',
-          subtitle: 'Dahabshiil mobile money',
-          icon: CupertinoIcons.device_phone_portrait,
+          subtitle: 'Dahabshiil',
+          logo: const _ProviderLogoBadge(providerId: 'edahab'),
           onTap: () => _selectLocal('edahab'),
         ),
         const SizedBox(height: 22),
         Padding(
           padding: const EdgeInsets.only(left: 2, bottom: 10),
-          child: Text('CARD', style: AppTypography.caption(context)),
+          child: Text('ONLINE CARD', style: AppTypography.caption(context)),
         ),
         _methodCard(
           context,
           title: 'Credit / Debit Card',
-          subtitle: 'Visa, Mastercard',
-          icon: CupertinoIcons.creditcard,
-          trailing: Text(
-            'Soon',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: accent,
+          subtitle: 'Visa & Mastercard',
+          logo: const _ProviderLogoBadge(providerId: 'card'),
+          trailing: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+            ),
+            child: Text(
+              'Soon',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: accent,
+              ),
             ),
           ),
           onTap: _selectCard,
@@ -351,16 +425,17 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     BuildContext context, {
     required String title,
     required String subtitle,
-    required IconData icon,
+    required Widget logo,
     Widget? trailing,
     required VoidCallback onTap,
   }) {
-    return IosCard(
+    return _glassCard(
+      context,
       onTap: onTap,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
       child: Row(
         children: [
-          Icon(icon, size: 22, color: AppColors.secondaryLabel(context)),
+          logo,
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -368,9 +443,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    fontSize: 15.5,
+                  style: TextStyle(
+                    fontSize: 15,
                     fontWeight: FontWeight.w700,
+                    color: AppColors.label(context),
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -383,13 +459,20 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ],
             ),
           ),
-          if (trailing != null) trailing,
+          if (trailing != null)
+            trailing
+          else
+            Icon(
+              CupertinoIcons.chevron_right,
+              size: 16,
+              color: AppColors.tertiaryLabel(context),
+            ),
         ],
       ),
     );
   }
 
-  /// STEP 2 (Local) — Send Money instructions (NO crash on EVC Plus!)
+  /// STEP 2 (Local) — Refined, spacious Liquid Glass transfer instructions
   Widget _buildLocalSendStep(BuildContext context, Color accent) {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
@@ -397,17 +480,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         _stepHeader(
           context,
           2,
-          'Dir lacagta (${_provider.label})',
-          subtitle: 'Geli lacagta hoose, kadibna taabo “Waxaan Diray Lacagta”.',
+          'Dir lacagta · ${_provider.label}',
+          subtitle: 'Ku dir lacagta lambarkan, kadibna taabo badhanka hoose.',
         ),
         const SizedBox(height: 20),
 
-        // Safe currency selector (never puts <2 items in CupertinoSlidingSegmentedControl!)
         if (_provider.supportsShilling) ...[
-          Padding(
-            padding: const EdgeInsets.only(left: 2, bottom: 8),
-            child: Text('LACAGTA', style: AppTypography.caption(context)),
-          ),
           SizedBox(
             width: double.infinity,
             child: CupertinoSlidingSegmentedControl<String>(
@@ -418,7 +496,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   child: Text(
                     'USD (\$${widget.plan.priceUsd.toStringAsFixed(2)})',
                     style: const TextStyle(
-                        fontSize: 13.5, fontWeight: FontWeight.w600),
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
                 'SLSH': Padding(
@@ -426,7 +506,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   child: Text(
                     'SL.Sh $_slshAmount',
                     style: const TextStyle(
-                        fontSize: 13.5, fontWeight: FontWeight.w600),
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               },
@@ -435,59 +517,86 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               },
             ),
           ),
-          const SizedBox(height: 18),
-        ] else ...[
-          IosCard(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Currency', style: AppTypography.subhead(context)),
-                Text(
-                  'USD (\$${widget.plan.priceUsd.toStringAsFixed(2)})',
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: accent,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
         ],
 
-        IosCard(
+        _glassCard(
+          context,
+          padding: const EdgeInsets.all(18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Provider emblem + Due amount
               Row(
                 children: [
+                  _ProviderLogoBadge(providerId: _providerId),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('${_provider.label} Number',
-                            style: AppTypography.caption(context)),
-                        const SizedBox(height: 4),
                         Text(
-                          _provider.receiverPhone,
-                          style: const TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.5,
-                          ),
+                          _provider.label,
+                          style: AppTypography.headline(context),
+                        ),
+                        Text(
+                          _currency == 'SLSH'
+                              ? 'Rate: 1 USD = ${widget.slshRate} SL.Sh'
+                              : 'USD Mobile Transfer',
+                          style: AppTypography.caption(context),
                         ),
                       ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.14),
+                      borderRadius:
+                          BorderRadius.circular(AppSpacing.radiusPill),
+                    ),
+                    child: Text(
+                      _displayAmount,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: accent,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Container(height: 0.6, color: AppColors.separator(context)),
+              const SizedBox(height: 16),
+
+              // Receiver Phone + compact Copy pill
+              Text('Loo dirayo', style: AppTypography.caption(context)),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _provider.receiverPhone,
+                      style: TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.6,
+                        color: AppColors.label(context),
+                      ),
                     ),
                   ),
                   CupertinoButton(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
-                      vertical: 8,
+                      vertical: 7,
                     ),
-                    color: accent.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(12),
+                    color: AppColors.background(context),
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+                    minimumSize: const Size(44, 34),
                     onPressed: () async {
                       await Clipboard.setData(
                         ClipboardData(text: _provider.receiverPhone),
@@ -495,45 +604,89 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       HapticFeedback.lightImpact();
                       if (mounted) _showToast('Lambarka waa la koobiyeyey.');
                     },
-                    child: Text(
-                      'Copy',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: accent,
-                      ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(CupertinoIcons.doc_on_doc,
+                            size: 14, color: accent),
+                        const SizedBox(width: 5),
+                        Text(
+                          'Copy',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: accent,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              Text(
-                'USSD: $_ussdCode  ($_displayAmount)',
-                style: AppTypography.footnote(context).copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 16),
-              IosPrimaryButton(
-                label: 'Dir Lacagta ($_displayAmount)',
-                onPressed: _dialUssd,
+              const SizedBox(height: 14),
+              Container(height: 0.6, color: AppColors.separator(context)),
+              const SizedBox(height: 14),
+
+              // USSD row with clean compact Dial pill button
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('USSD Code',
+                            style: AppTypography.caption(context)),
+                        const SizedBox(height: 2),
+                        Text(
+                          _ussdCode,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.label(context),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  CupertinoButton(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    color: accent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+                    minimumSize: const Size(44, 38),
+                    onPressed: _dialUssd,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(CupertinoIcons.phone_fill,
+                            size: 14, color: accent),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Garaac',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: accent,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
         ),
-        const SizedBox(height: 20),
-        CupertinoButton(
-          color: AppColors.success,
-          borderRadius: BorderRadius.circular(14),
-          padding: const EdgeInsets.symmetric(vertical: 15),
-          onPressed: () => _goToStep(2),
-          child: const Text(
-            'Waxaan Diray Lacagta ✓',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: CupertinoColors.white,
-            ),
+        const SizedBox(height: 24),
+
+        // Single clean primary Aqoonle pill CTA
+        SizedBox(
+          width: double.infinity,
+          child: IosPrimaryButton(
+            label: 'Waxaan Diray Lacagta ✓',
+            onPressed: () => _goToStep(2),
           ),
         ),
       ],
@@ -553,7 +706,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               'Geli lambarka ${_provider.label} ee aad lacagta ($_displayAmount) ka soo dirtay.',
         ),
         const SizedBox(height: 22),
-        IosCard(
+        _glassCard(
+          context,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -571,7 +725,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 ),
                 decoration: BoxDecoration(
                   color: AppColors.background(context),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: AppColors.separator(context)),
                 ),
               ),
@@ -591,28 +745,20 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           ),
         ],
         const SizedBox(height: 22),
-        CupertinoButton(
-          color: accent,
-          borderRadius: BorderRadius.circular(14),
-          padding: const EdgeInsets.symmetric(vertical: 15),
-          onPressed: _submitting ? null : _submitPayment,
-          child: _submitting
-              ? const CupertinoActivityIndicator(color: CupertinoColors.white)
-              : const Text(
-                  'Gudbi Codsiga',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: CupertinoColors.white,
-                  ),
-                ),
+        SizedBox(
+          width: double.infinity,
+          child: IosPrimaryButton(
+            label: 'Gudbi Codsiga',
+            isLoading: _submitting,
+            onPressed: _submitting ? null : _submitPayment,
+          ),
         ),
       ],
     );
   }
 
-  /// STEP 2 (Card) — Fully crafted Card Checkout behind pure frosted blur
-  /// displaying ONLY the plain "Coming Soon" text (no surrounding card/box).
+  /// STEP 2 (Card) — Fully built Visa / Mastercard UI behind pure frosted blur
+  /// displaying ONLY plain "Coming Soon" text.
   Widget _buildCardBlurredStep(BuildContext context, Color accent) {
     final isDark = AppColors.isDark(context);
     return Stack(
@@ -630,7 +776,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       height: 48,
                       decoration: BoxDecoration(
                         color: CupertinoColors.black,
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius:
+                            BorderRadius.circular(AppSpacing.radiusPill),
                       ),
                       alignment: Alignment.center,
                       child: const Text(
@@ -649,7 +796,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       height: 48,
                       decoration: BoxDecoration(
                         color: AppColors.cardBackground(context),
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius:
+                            BorderRadius.circular(AppSpacing.radiusPill),
                         border: Border.all(color: AppColors.separator(context)),
                       ),
                       alignment: Alignment.center,
@@ -703,7 +851,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       decoration: BoxDecoration(
                         color: accent,
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius:
+                            BorderRadius.circular(AppSpacing.radiusPill),
                       ),
                       alignment: Alignment.center,
                       child: Text(
@@ -721,8 +870,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ],
           ),
         ),
-
-        // Pure blur with ONLY "Coming Soon" text — zero box/card/button around it
         Positioned.fill(
           child: ClipRect(
             child: BackdropFilter(
@@ -781,6 +928,94 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           color: CupertinoColors.white,
           fontSize: 10,
           fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+}
+
+/// Brand emblem badges for Somali telecom providers and Visa/Mastercard.
+class _ProviderLogoBadge extends StatelessWidget {
+  final String providerId;
+
+  const _ProviderLogoBadge({required this.providerId});
+
+  @override
+  Widget build(BuildContext context) {
+    if (providerId == 'card') {
+      return Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: const Color(0xFF14151A),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned(
+              left: 8,
+              child: Container(
+                width: 15,
+                height: 15,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFEB001B),
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ),
+            Positioned(
+              right: 8,
+              child: Container(
+                width: 15,
+                height: 15,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF79E1B).withValues(alpha: 0.90),
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final Color bg;
+    final Color fg;
+    final String glyph;
+
+    switch (providerId) {
+      case 'evc_plus':
+        bg = const Color(0xFF00A859); // Hormuud green
+        fg = CupertinoColors.white;
+        glyph = 'E+';
+        break;
+      case 'edahab':
+        bg = const Color(0xFFE0A100); // Dahabshiil gold
+        fg = const Color(0xFF121214);
+        glyph = 'eD';
+        break;
+      default: // zaad
+        bg = const Color(0xFF0066CC); // Telesom blue
+        fg = CupertinoColors.white;
+        glyph = 'Z';
+    }
+
+    return Container(
+      width: 40,
+      height: 40,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        glyph,
+        style: TextStyle(
+          color: fg,
+          fontSize: 15,
+          fontWeight: FontWeight.w900,
+          letterSpacing: -0.5,
         ),
       ),
     );
