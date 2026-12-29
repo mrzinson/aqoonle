@@ -210,10 +210,20 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   @override
   void initState() {
     super.initState();
-    _pageController = PageController(viewportFraction: 0.78, initialPage: 1);
+    _pageController = PageController(viewportFraction: 0.76, initialPage: 1);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(billingProvider.notifier).refresh();
     });
+  }
+
+  void _jumpToPlan(int index) {
+    if (index == _activeCardIndex) return;
+    HapticFeedback.selectionClick();
+    _pageController.animateToPage(
+      index,
+      duration: const Duration(milliseconds: 360),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   @override
@@ -357,7 +367,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                       ),
                       const SizedBox(height: AppSpacing.s8),
                       Text(
-                        'Dooro qorshaha kuu furaya buugaagta, Ask Aqoonle, imtixaannada, iyo Study Coach.',
+                        'Dooro mid ka mid ah 3-da qorshe: Starter, Plus, ama Pro.',
                         textAlign: TextAlign.center,
                         style: AppTypography.subhead(context).copyWith(
                           height: 1.38,
@@ -366,11 +376,26 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: AppSpacing.s20),
+                const SizedBox(height: AppSpacing.s16),
 
-                // Smooth Liquid-Glass Horizontal Carousel with gliding depth & peek
+                // Top 3-Plan Segmented Switcher Pill (makes all 3 prices immediately obvious)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.s16,
+                  ),
+                  child: _PlanSwitcherPill(
+                    plans: BillingApiService.plans,
+                    activeIndex: _activeCardIndex,
+                    activePlanId: billing.isActive ? billing.plan : null,
+                    accent: accent,
+                    onSelect: _jumpToPlan,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.s16),
+
+                // Smooth Liquid-Glass Horizontal Carousel with clear side-card peek
                 SizedBox(
-                  height: 556,
+                  height: 486,
                   child: AnimatedBuilder(
                     animation: _pageController,
                     builder: (context, _) {
@@ -392,9 +417,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                           }
                           final dist = (page - index).abs().clamp(0.0, 1.0);
                           final eased = Curves.easeOut.transform(dist);
-                          final scale = 1.0 - (eased * 0.12);
-                          final liftY = eased * 12.0;
-                          final opacity = 1.0 - (eased * 0.36);
+                          final scale = 1.0 - (eased * 0.08);
+                          final liftY = eased * 8.0;
+                          final opacity = 1.0 - (eased * 0.16);
 
                           return Transform.translate(
                             offset: Offset(0, liftY),
@@ -604,6 +629,162 @@ class _PaymentStatusBanner extends StatelessWidget {
   }
 }
 
+class _PlanSwitcherPill extends StatelessWidget {
+  final List<BillingPlanSpec> plans;
+  final int activeIndex;
+  final String? activePlanId;
+  final Color accent;
+  final ValueChanged<int> onSelect;
+
+  const _PlanSwitcherPill({
+    required this.plans,
+    required this.activeIndex,
+    required this.activePlanId,
+    required this.accent,
+    required this.onSelect,
+  });
+
+  String _formatShortPrice(double price) {
+    return price == price.roundToDouble()
+        ? '\$${price.toInt()}'
+        : '\$${price.toStringAsFixed(2)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = AppColors.isDark(context);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: AppColors.glassFill(context),
+            borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+            border: Border.all(
+              color: isDark
+                  ? CupertinoColors.white.withValues(alpha: 0.16)
+                  : AppColors.separator(context).withValues(alpha: 0.65),
+              width: 0.7,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: CupertinoColors.black
+                    .withValues(alpha: isDark ? 0.24 : 0.06),
+                blurRadius: 16,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Row(
+            children: List.generate(plans.length, (i) {
+              final plan = plans[i];
+              final selected = i == activeIndex;
+              final isCurrent = activePlanId == plan.id;
+              return Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: selected,
+                  label: '${plan.name} ${_formatShortPrice(plan.priceUsd)}',
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onSelect(i),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      constraints: const BoxConstraints(minHeight: 44),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.s8,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? (isDark
+                                ? accent.withValues(alpha: 0.22)
+                                : CupertinoColors.white)
+                            : CupertinoColors.transparent,
+                        borderRadius:
+                            BorderRadius.circular(AppSpacing.radiusPill),
+                        border: selected
+                            ? Border.all(
+                                color: accent.withValues(
+                                    alpha: isDark ? 0.55 : 0.42),
+                                width: 0.8,
+                              )
+                            : null,
+                        boxShadow: selected && !isDark
+                            ? [
+                                BoxShadow(
+                                  color: CupertinoColors.black
+                                      .withValues(alpha: 0.08),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ]
+                            : null,
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                plan.name,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: selected
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                  color: selected
+                                      ? (isDark
+                                          ? CupertinoColors.white
+                                          : AppColors.label(context))
+                                      : AppColors.secondaryLabel(context),
+                                ),
+                              ),
+                              if (isCurrent) ...[
+                                const SizedBox(width: 4),
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.success,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            _formatShortPrice(plan.priceUsd),
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight:
+                                  selected ? FontWeight.w800 : FontWeight.w600,
+                              color: selected
+                                  ? accent
+                                  : AppColors.tertiaryLabel(context),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _PlanFeatureItem {
   final String label;
   final bool included;
@@ -643,10 +824,10 @@ class _PlanOptionCard extends StatelessWidget {
     final originalPrice = isPro ? '\$7.50' : null;
 
     final borderColor = (isCurrent || (isActiveCenter && (isPlus || isPro)))
-        ? accent.withValues(alpha: isCurrent ? 0.88 : 0.52)
+        ? accent.withValues(alpha: isCurrent ? 0.88 : 0.56)
         : (isDark
-            ? CupertinoColors.white.withValues(alpha: 0.16)
-            : CupertinoColors.white.withValues(alpha: 0.85));
+            ? CupertinoColors.white.withValues(alpha: 0.20)
+            : AppColors.separator(context).withValues(alpha: 0.75));
 
     final periodLines = plan.id == 'starter'
         ? 'per 7 days\none-time pass'
@@ -657,23 +838,27 @@ class _PlanOptionCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(26),
-        boxShadow: isActiveCenter
-            ? [
-                BoxShadow(
-                  color: (isPro || isPlus ? accent : CupertinoColors.black)
-                      .withValues(alpha: isDark ? 0.24 : 0.14),
-                  blurRadius: 30,
-                  offset: const Offset(0, 14),
-                ),
-              ]
-            : null,
+        boxShadow: [
+          BoxShadow(
+            color: (isActiveCenter && (isPro || isPlus)
+                    ? accent
+                    : CupertinoColors.black)
+                .withValues(
+              alpha: isActiveCenter
+                  ? (isDark ? 0.24 : 0.14)
+                  : (isDark ? 0.16 : 0.06),
+            ),
+            blurRadius: isActiveCenter ? 28 : 16,
+            offset: Offset(0, isActiveCenter ? 14 : 6),
+          ),
+        ],
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(26),
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
           child: Container(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
@@ -754,7 +939,7 @@ class _PlanOptionCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
 
                 // Big editorial price + optional strikethrough discount + stacked period
                 Row(
@@ -794,7 +979,7 @@ class _PlanOptionCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
 
                 // Pill CTA button matching Aqoonle design tokens
                 SizedBox(
@@ -830,12 +1015,12 @@ class _PlanOptionCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
                 Container(
                   height: 0.7,
                   color: AppColors.separator(context),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
 
                 // Full inline checklist with checkmarks & X icons directly inside the card
                 Expanded(
