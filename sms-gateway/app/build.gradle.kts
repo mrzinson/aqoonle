@@ -5,11 +5,22 @@ plugins {
     id("com.android.application")
 }
 
+val localKeyProps = rootProject.file("key.properties")
+val sharedKeyProps = rootProject.file("../mobile-app/android/key.properties")
 val keystoreProperties = Properties()
-val keystorePropertiesFile = rootProject.file("key.properties")
-if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+val activeKeyBaseDir = when {
+    localKeyProps.exists() -> {
+        keystoreProperties.load(FileInputStream(localKeyProps))
+        projectDir
+    }
+    sharedKeyProps.exists() -> {
+        keystoreProperties.load(FileInputStream(sharedKeyProps))
+        rootProject.file("../mobile-app/android/app")
+    }
+    else -> projectDir
 }
+val hasReleaseKey = keystoreProperties.containsKey("storeFile") &&
+    File(activeKeyBaseDir, keystoreProperties.getProperty("storeFile")).exists()
 
 android {
     namespace = "com.aqoonle.smsgateway"
@@ -19,17 +30,19 @@ android {
         applicationId = "com.aqoonle.smsgateway"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
     }
 
     signingConfigs {
-        if (keystorePropertiesFile.exists()) {
+        if (hasReleaseKey) {
             create("release") {
                 keyAlias = keystoreProperties.getProperty("keyAlias")
                 keyPassword = keystoreProperties.getProperty("keyPassword")
-                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storeFile = File(activeKeyBaseDir, keystoreProperties.getProperty("storeFile"))
                 storePassword = keystoreProperties.getProperty("storePassword")
+                enableV1Signing = true
+                enableV2Signing = true
             }
         }
     }
@@ -37,7 +50,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = if (keystorePropertiesFile.exists()) {
+            signingConfig = if (hasReleaseKey) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")
