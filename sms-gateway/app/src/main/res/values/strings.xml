@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Aqoonle Pay Gateway</string>
+    <string name="notif_channel_name">Gateway Service</string>
+    <string name="notif_channel_desc">Keeps mobile-money SMS forwarding active and retries automatically.</string>
+</resources>

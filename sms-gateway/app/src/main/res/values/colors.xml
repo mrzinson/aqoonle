@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_primary">#F2F2F7</color>
+    <color name="bg_card">#FFFFFF</color>
+    <color name="bg_input">#F2F2F7</color>
+    <color name="text_primary">#111113</color>
+    <color name="text_secondary">#6C6C70</color>
+    <color name="separator">#E5E5EA</color>
+    <color name="accent">#E8541E</color>
+    <color name="accent_soft">#1CE8541E</color>
+    <color name="success">#1E9E56</color>
+    <color name="success_soft">#1C1E9E56</color>
+    <color name="warning">#D97706</color>
+    <color name="danger">#DC2626</color>
+</resources>
