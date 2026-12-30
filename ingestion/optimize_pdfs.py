@@ -27,11 +27,15 @@ import argparse
 import hashlib
 import hmac
 import io
+import json
 import os
 import sys
 import tempfile
+import threading
+import time
 import urllib.parse
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -381,54 +385,80 @@ def optimize_pdf_bytes(
 
 
 def _r2_download(client: httpx.Client, settings, key: str, total_bytes: int | None = None) -> bytes:
-    """Downloads an object from R2 reliably using 2 MB HTTP Range chunks with retries."""
+    """Downloads an object from R2 reliably using concurrent 4 MB HTTP Range chunks with retries."""
     host = f"{settings.R2_ACCOUNT_ID.strip()}.r2.cloudflarestorage.com"
     bucket = settings.R2_BUCKET.strip()
+    ak = settings.R2_ACCESS_KEY_ID.strip()
+    sk = settings.R2_SECRET_ACCESS_KEY.strip()
     encoded_key = "/".join(urllib.parse.quote(p, safe="") for p in key.split("/"))
     uri = f"/{bucket}/{encoded_key}"
 
-    if not total_bytes or total_bytes <= 2 * 1024 * 1024:
+    if not total_bytes or total_bytes <= 4 * 1024 * 1024:
         hdrs = _sign_r2_headers(
             method="GET",
             host=host,
             canonical_uri=uri,
-            access_key=settings.R2_ACCESS_KEY_ID.strip(),
-            secret_key=settings.R2_SECRET_ACCESS_KEY.strip(),
+            access_key=ak,
+            secret_key=sk,
         )
         r = client.get(f"https://{host}{uri}", headers=hdrs)
         r.raise_for_status()
         return r.content
 
-    chunk_size = 2 * 1024 * 1024
-    buf = bytearray()
+    chunk_size = 4 * 1024 * 1024
+    ranges: list[tuple[int, int, int]] = []
     offset = 0
+    idx = 0
     while offset < total_bytes:
         end = min(offset + chunk_size - 1, total_bytes - 1)
+        ranges.append((idx, offset, end))
+        offset = end + 1
+        idx += 1
+
+    thread_local = threading.local()
+    parts: list[bytes | None] = [None] * len(ranges)
+
+    def _fetch_chunk(item: tuple[int, int, int]) -> tuple[int, int]:
+        c_idx, start, end = item
+        cli = getattr(thread_local, "client", None)
+        if cli is None:
+            cli = httpx.Client(timeout=httpx.Timeout(120.0, connect=20.0))
+            thread_local.client = cli
         last_err: Exception | None = None
-        for _attempt in range(4):
+        for attempt in range(4):
             try:
                 hdrs = _sign_r2_headers(
                     method="GET",
                     host=host,
                     canonical_uri=uri,
-                    access_key=settings.R2_ACCESS_KEY_ID.strip(),
-                    secret_key=settings.R2_SECRET_ACCESS_KEY.strip(),
+                    access_key=ak,
+                    secret_key=sk,
                 )
-                hdrs["Range"] = f"bytes={offset}-{end}"
-                r = client.get(f"https://{host}{uri}", headers=hdrs)
+                hdrs["Range"] = f"bytes={start}-{end}"
+                r = cli.get(f"https://{host}{uri}", headers=hdrs)
                 if r.status_code not in (200, 206):
                     r.raise_for_status()
-                buf.extend(r.content)
-                last_err = None
-                break
+                parts[c_idx] = r.content
+                return c_idx, len(r.content)
             except Exception as exc:
                 last_err = exc
-        if last_err is not None:
-            raise last_err
-        offset = end + 1
-        pct = int(round((len(buf) / total_bytes) * 100))
-        print(f"    downloaded {len(buf) / (1024 * 1024):.1f}/{total_bytes / (1024 * 1024):.1f} MB ({pct}%)", flush=True)
-    return bytes(buf)
+                time.sleep(0.5 * (attempt + 1))
+        raise last_err  # type: ignore[misc]
+
+    downloaded = 0
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futs = [pool.submit(_fetch_chunk, item) for item in ranges]
+        for fut in as_completed(futs):
+            _, size = fut.result()
+            downloaded += size
+            pct = int(round((downloaded / total_bytes) * 100))
+            if pct == 100 or downloaded % (12 * 1024 * 1024) < chunk_size:
+                print(
+                    f"    downloaded {downloaded / (1024 * 1024):.1f}/{total_bytes / (1024 * 1024):.1f} MB ({pct}%)",
+                    flush=True,
+                )
+
+    return b"".join(p for p in parts if p is not None)
 
 
 def _extract_or_render_pages_webp(
@@ -454,8 +484,14 @@ def _extract_or_render_pages_webp(
                 page = doc[idx]
                 pw, ph = page.get_size()
                 scale = max(1.0, min(2.2, max_width / max(pw, 1.0)))
-                bitmap = page.render(scale=scale)
-                pil_img = bitmap.to_pil().convert("RGB")
+                bitmap = page.render(scale=scale, fill_color=(255, 255, 255, 255))
+                pil_img = bitmap.to_pil()
+                if pil_img.mode in ("RGBA", "LA"):
+                    bg = Image.new("RGB", pil_img.size, (255, 255, 255))
+                    bg.paste(pil_img, mask=pil_img.split()[-1])
+                    pil_img = bg
+                elif pil_img.mode != "RGB":
+                    pil_img = pil_img.convert("RGB")
                 if pil_img.width > max_width:
                     new_h = max(1, int(round(pil_img.height * (max_width / pil_img.width))))
                     pil_img = pil_img.resize((max_width, new_h), Image.Resampling.LANCZOS)
@@ -475,7 +511,13 @@ def _extract_or_render_pages_webp(
                 if not imgs:
                     raise RuntimeError("Vector PDF requires pypdfium2 to render page to WebP.") from exc
                 _, raw_obj = imgs[0]
-                pil_img = pikepdf.PdfImage(raw_obj).as_pil_image().convert("RGB")
+                pil_img = pikepdf.PdfImage(raw_obj).as_pil_image()
+                if pil_img.mode in ("RGBA", "LA"):
+                    bg = Image.new("RGB", pil_img.size, (255, 255, 255))
+                    bg.paste(pil_img, mask=pil_img.split()[-1])
+                    pil_img = bg
+                elif pil_img.mode != "RGB":
+                    pil_img = pil_img.convert("RGB")
                 if pil_img.width > max_width:
                     new_h = max(1, int(round(pil_img.height * (max_width / pil_img.width))))
                     pil_img = pil_img.resize((max_width, new_h), Image.Resampling.LANCZOS)
@@ -496,24 +538,57 @@ def _r2_put_object(
 ) -> None:
     host = f"{settings.R2_ACCOUNT_ID.strip()}.r2.cloudflarestorage.com"
     bucket = settings.R2_BUCKET.strip()
+    ak = settings.R2_ACCESS_KEY_ID.strip()
+    sk = settings.R2_SECRET_ACCESS_KEY.strip()
     encoded_key = "/".join(urllib.parse.quote(p, safe="") for p in key.split("/"))
     uri = f"/{bucket}/{encoded_key}"
-    hdrs = _sign_r2_headers(
-        method="PUT",
-        host=host,
-        canonical_uri=uri,
-        access_key=settings.R2_ACCESS_KEY_ID.strip(),
-        secret_key=settings.R2_SECRET_ACCESS_KEY.strip(),
-        payload=data,
-    )
-    hdrs["Content-Type"] = content_type
-    hdrs["Cache-Control"] = cache_control
-    r = client.put(f"https://{host}{uri}", headers=hdrs, content=data)
-    r.raise_for_status()
+    last_err: Exception | None = None
+    for attempt in range(3):
+        try:
+            hdrs = _sign_r2_headers(
+                method="PUT",
+                host=host,
+                canonical_uri=uri,
+                access_key=ak,
+                secret_key=sk,
+                payload=data,
+            )
+            hdrs["Content-Type"] = content_type
+            hdrs["Cache-Control"] = cache_control
+            r = client.put(f"https://{host}{uri}", headers=hdrs, content=data)
+            r.raise_for_status()
+            return
+        except Exception as exc:
+            last_err = exc
+            time.sleep(0.5 * (attempt + 1))
+    raise last_err  # type: ignore[misc]
 
 
 def _r2_upload(client: httpx.Client, settings, key: str, data: bytes) -> None:
     _r2_put_object(client, settings, key, data, content_type="application/pdf")
+
+
+def _update_book_page_count(settings, book_id: int, page_count: int) -> None:
+    if page_count <= 0:
+        return
+    uconn = pymysql.connect(
+        host=settings.DB_HOST,
+        port=settings.DB_PORT,
+        user=settings.DB_USER,
+        password=settings.DB_PASSWORD or "",
+        database=settings.DB_NAME,
+        charset="utf8mb4",
+        connect_timeout=15,
+    )
+    try:
+        with uconn.cursor() as ucur:
+            ucur.execute(
+                "UPDATE books SET page_count=%s WHERE id=%s AND (page_count IS NULL OR page_count=0)",
+                (page_count, book_id),
+            )
+        uconn.commit()
+    finally:
+        uconn.close()
 
 
 def build_and_upload_webp_pages(
@@ -525,23 +600,53 @@ def build_and_upload_webp_pages(
     client: httpx.Client,
     objs: dict[str, int],
     dry_run: bool,
+    force: bool = False,
 ) -> tuple[int, float]:
-    """Generates per-page WebP images + manifest.json in R2 (idempotent per existing page key)."""
+    """Generates per-page WebP images + manifest.json in R2 (idempotent & concurrent)."""
     prefix = "book_pages" if kind == "book" else "exam_pages"
     pages = _extract_or_render_pages_webp(raw_pdf)
     total_kb = sum(len(p) for p in pages) / 1024.0
-    print(f"    -> generated {len(pages)} WebP pages ({total_kb / 1024.0:.2f} MB total, avg {total_kb / max(1, len(pages)):.0f} KB/page)", flush=True)
+    print(
+        f"    -> generated {len(pages)} WebP pages ({total_kb / 1024.0:.2f} MB total, "
+        f"avg {total_kb / max(1, len(pages)):.0f} KB/page)",
+        flush=True,
+    )
 
     if dry_run:
         return len(pages), total_kb
 
+    to_upload: list[tuple[int, str, bytes]] = []
+    skipped = 0
     for idx, webp_bytes in enumerate(pages, start=1):
         page_key = f"{prefix}/{item_id}/page_{idx:04d}.webp"
-        _r2_put_object(client, settings, page_key, webp_bytes, content_type="image/webp")
-        if idx % 20 == 0 or idx == len(pages):
-            print(f"    -> uploaded WebP page {idx}/{len(pages)}", flush=True)
+        if not force and page_key in objs and objs[page_key] == len(webp_bytes):
+            skipped += 1
+            continue
+        to_upload.append((idx, page_key, webp_bytes))
 
-    import json
+    if skipped:
+        print(f"    -> skipped {skipped} unchanged WebP page(s) already in R2", flush=True)
+
+    thread_local = threading.local()
+
+    def _upload_one(item: tuple[int, str, bytes]) -> int:
+        idx, page_key, webp_bytes = item
+        cli = getattr(thread_local, "client", None)
+        if cli is None:
+            cli = httpx.Client(timeout=httpx.Timeout(60.0, connect=20.0))
+            thread_local.client = cli
+        _r2_put_object(cli, settings, page_key, webp_bytes, content_type="image/webp")
+        return idx
+
+    if to_upload:
+        done = 0
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            futs = [pool.submit(_upload_one, item) for item in to_upload]
+            for fut in as_completed(futs):
+                fut.result()
+                done += 1
+                if done % 25 == 0 or done == len(to_upload):
+                    print(f"    -> uploaded WebP pages {done}/{len(to_upload)}", flush=True)
 
     manifest_bytes = json.dumps(
         {"version": 1, "format": "webp", "total_pages": len(pages)}
@@ -554,7 +659,8 @@ def build_and_upload_webp_pages(
         content_type="application/json",
         cache_control="public, max-age=3600",
     )
-    _ = objs
+    if kind == "book":
+        _update_book_page_count(settings, item_id, len(pages))
     return len(pages), total_kb
 
 
@@ -568,6 +674,8 @@ def run_optimize(
     dry_run: bool,
     save_sample_path: str | None,
     webp_pages: bool = False,
+    webp_only: bool = False,
+    force: bool = False,
 ) -> None:
     objs = list_r2_objects(settings)
     conn = pymysql.connect(
@@ -580,33 +688,33 @@ def run_optimize(
         connect_timeout=20,
     )
 
-    targets: list[tuple[str, int, str, str, int]] = []
+    targets: list[tuple[str, int, str, str, int, int]] = []
     try:
         with conn.cursor() as cur:
             if book_id is not None:
-                cur.execute("SELECT id, title, pdf_url FROM books WHERE id=%s", (book_id,))
-                for bid, title, url in cur.fetchall():
+                cur.execute("SELECT id, title, pdf_url, page_count FROM books WHERE id=%s", (book_id,))
+                for bid, title, url, pcount in cur.fetchall():
                     key = extract_r2_object_key(url)
                     if key and key in objs:
-                        targets.append(("book", bid, title, key, objs[key]))
+                        targets.append(("book", bid, title, key, objs[key], pcount or 0))
             elif exam_id is not None:
                 cur.execute("SELECT id, title, pdf_url FROM exams WHERE id=%s", (exam_id,))
                 for eid, title, url in cur.fetchall():
                     key = extract_r2_object_key(url)
                     if key and key in objs:
-                        targets.append(("exam", eid, title, key, objs[key]))
+                        targets.append(("exam", eid, title, key, objs[key], 0))
             elif process_all:
                 min_bytes = int(min_mb * 1024 * 1024)
-                cur.execute("SELECT id, title, pdf_url FROM books ORDER BY id")
-                for bid, title, url in cur.fetchall():
+                cur.execute("SELECT id, title, pdf_url, page_count FROM books ORDER BY id")
+                for bid, title, url, pcount in cur.fetchall():
                     key = extract_r2_object_key(url)
                     if key and key in objs and objs[key] >= min_bytes:
-                        targets.append(("book", bid, title, key, objs[key]))
+                        targets.append(("book", bid, title, key, objs[key], pcount or 0))
                 cur.execute("SELECT id, title, pdf_url FROM exams ORDER BY id")
                 for eid, title, url in cur.fetchall():
                     key = extract_r2_object_key(url)
                     if key and key in objs and objs[key] >= min_bytes:
-                        targets.append(("exam", eid, title, key, objs[key]))
+                        targets.append(("exam", eid, title, key, objs[key], 0))
     finally:
         conn.close()
 
@@ -614,74 +722,102 @@ def run_optimize(
         print("No matching R2 objects found for optimization.")
         return
 
-    print(f"Found {len(targets)} PDF(s) to optimize (dry_run={dry_run}).")
+    generate_webp = webp_pages or webp_only
+    print(f"Found {len(targets)} PDF(s) to process (dry_run={dry_run}, webp_only={webp_only}, force={force}).")
     total_before = 0
     total_after = 0
 
+    failures: list[str] = []
     with httpx.Client(timeout=httpx.Timeout(120.0, connect=20.0)) as client:
-        for idx, (kind, item_id, title, key, size_bytes) in enumerate(targets, start=1):
-            before_mb = size_bytes / (1024 * 1024)
-            print(f"[{idx}/{len(targets)}] Downloading {kind} #{item_id} ({title}, {before_mb:.1f} MB)...", flush=True)
-            raw = _r2_download(client, settings, key, total_bytes=size_bytes)
-            opt, page_count, linearized = optimize_pdf_bytes(raw)
-            after_mb = len(opt) / (1024 * 1024)
-            saved_pct = (1.0 - (len(opt) / len(raw))) * 100.0
-            print(
-                f"  -> pages={page_count}, {before_mb:.2f} MB -> {after_mb:.2f} MB "
-                f"(-{saved_pct:.1f}%, fast_web_view={linearized})",
-                flush=True,
-            )
-
-            if save_sample_path:
-                out_file = Path(save_sample_path)
-                out_file.parent.mkdir(parents=True, exist_ok=True)
-                out_file.write_bytes(opt)
-                print(f"  -> Saved sample output to {out_file}")
-
-            if webp_pages:
-                build_and_upload_webp_pages(
-                    settings,
-                    kind=kind,
-                    item_id=item_id,
-                    raw_pdf=opt if len(opt) < len(raw) else raw,
-                    client=client,
-                    objs=objs,
-                    dry_run=dry_run,
-                )
-
-            total_before += len(raw)
-            if len(opt) >= len(raw) * 0.98 and not linearized:
-                print("  -> Already compact; skipping upload.")
-                total_after += len(raw)
+        for idx, (kind, item_id, title, key, size_bytes, existing_pages) in enumerate(targets, start=1):
+            prefix = "book_pages" if kind == "book" else "exam_pages"
+            manifest_key = f"{prefix}/{item_id}/manifest.json"
+            if webp_only and not force and manifest_key in objs:
+                print(f"[{idx}/{len(targets)}] Skipping {kind} #{item_id} ({title}) — WebP manifest already in R2.", flush=True)
+                if kind == "book" and existing_pages == 0 and not dry_run:
+                    try:
+                        mraw = _r2_download(client, settings, manifest_key, total_bytes=objs[manifest_key])
+                        mdata = json.loads(mraw.decode("utf-8"))
+                        _update_book_page_count(settings, item_id, int(mdata.get("total_pages") or 0))
+                    except Exception:
+                        pass
                 continue
 
-            total_after += min(len(opt), len(raw))
-            if not dry_run:
-                _r2_upload(client, settings, key, opt)
-                if kind == "book":
-                    uconn = pymysql.connect(
-                        host=settings.DB_HOST,
-                        port=settings.DB_PORT,
-                        user=settings.DB_USER,
-                        password=settings.DB_PASSWORD or "",
-                        database=settings.DB_NAME,
-                        charset="utf8mb4",
-                        connect_timeout=15,
+            before_mb = size_bytes / (1024 * 1024)
+            try:
+                print(f"[{idx}/{len(targets)}] Downloading {kind} #{item_id} ({title}, {before_mb:.1f} MB)...", flush=True)
+                raw = _r2_download(client, settings, key, total_bytes=size_bytes)
+                total_before += len(raw)
+
+                if webp_only:
+                    if not force and manifest_key in objs:
+                        print("  -> WebP already generated; skipping.", flush=True)
+                        continue
+                    pages_n, webp_kb = build_and_upload_webp_pages(
+                        settings,
+                        kind=kind,
+                        item_id=item_id,
+                        raw_pdf=raw,
+                        client=client,
+                        objs=objs,
+                        dry_run=dry_run,
+                        force=force,
                     )
-                    try:
-                        with uconn.cursor() as ucur:
-                            ucur.execute(
-                                "UPDATE books SET page_count=%s WHERE id=%s AND (page_count IS NULL OR page_count=0)",
-                                (page_count, item_id),
-                            )
-                        uconn.commit()
-                    finally:
-                        uconn.close()
-                print(f"  -> Uploaded optimized PDF to R2: {key}", flush=True)
+                    total_after += int(webp_kb * 1024)
+                    print(f"  -> DONE {kind} #{item_id}: {pages_n} WebP pages ({webp_kb / 1024.0:.2f} MB)", flush=True)
+                    continue
+
+                opt, page_count, linearized = optimize_pdf_bytes(raw)
+                after_mb = len(opt) / (1024 * 1024)
+                saved_pct = (1.0 - (len(opt) / len(raw))) * 100.0
+                print(
+                    f"  -> pages={page_count}, {before_mb:.2f} MB -> {after_mb:.2f} MB "
+                    f"(-{saved_pct:.1f}%, fast_web_view={linearized})",
+                    flush=True,
+                )
+
+                if save_sample_path:
+                    out_file = Path(save_sample_path)
+                    out_file.parent.mkdir(parents=True, exist_ok=True)
+                    out_file.write_bytes(opt)
+                    print(f"  -> Saved sample output to {out_file}")
+
+                if generate_webp and (force or manifest_key not in objs):
+                    build_and_upload_webp_pages(
+                        settings,
+                        kind=kind,
+                        item_id=item_id,
+                        raw_pdf=opt if len(opt) < len(raw) else raw,
+                        client=client,
+                        objs=objs,
+                        dry_run=dry_run,
+                        force=force,
+                    )
+
+                if len(opt) >= len(raw) * 0.98 and not linearized:
+                    print("  -> Already compact; skipping PDF upload.")
+                    total_after += len(raw)
+                    continue
+
+                total_after += min(len(opt), len(raw))
+                if not dry_run:
+                    _r2_upload(client, settings, key, opt)
+                    if kind == "book":
+                        _update_book_page_count(settings, item_id, page_count)
+                    print(f"  -> Uploaded optimized PDF to R2: {key}", flush=True)
+            except Exception as exc:
+                msg = f"{kind} #{item_id} ({title}): {exc}"
+                print(f"  -> FAILED {msg}", flush=True)
+                failures.append(msg)
 
     print(
-        f"Summary: {total_before / (1024 * 1024):.1f} MB -> {total_after / (1024 * 1024):.1f} MB"
+        f"Summary: {total_before / (1024 * 1024):.1f} MB -> {total_after / (1024 * 1024):.1f} MB "
+        f"(failures={len(failures)})"
     )
+    if failures:
+        print("Failed items:")
+        for f in failures:
+            print(f"  - {f}")
 
 
 def main() -> None:
@@ -694,6 +830,8 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true", help="Compress locally without uploading to R2.")
     parser.add_argument("--save-sample", type=str, default=None, help="Optional path to save optimized PDF locally.")
     parser.add_argument("--webp-pages", action="store_true", help="Also generate & upload per-page WebP images + manifest.json.")
+    parser.add_argument("--webp-only", action="store_true", help="Generate & upload WebP pages + manifest.json without re-uploading PDFs.")
+    parser.add_argument("--force", action="store_true", help="Regenerate WebP pages even if manifest.json already exists in R2.")
     args = parser.parse_args()
 
     settings = get_settings()
@@ -714,6 +852,8 @@ def main() -> None:
         dry_run=args.dry_run,
         save_sample_path=args.save_sample,
         webp_pages=args.webp_pages,
+        webp_only=args.webp_only,
+        force=args.force,
     )
 
 
