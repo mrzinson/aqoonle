@@ -28,6 +28,21 @@ def extract_r2_object_key(raw_url_or_key: str | None) -> str | None:
     return val.lstrip("/")
 
 
+_R2_CLIENT: httpx.AsyncClient | None = None
+
+
+def _get_r2_client() -> httpx.AsyncClient:
+    """Shared persistent HTTPX client so R2 fetches reuse TLS keep-alive connections."""
+    global _R2_CLIENT
+    if _R2_CLIENT is None or _R2_CLIENT.is_closed:
+        _R2_CLIENT = httpx.AsyncClient(
+            timeout=httpx.Timeout(60.0, connect=15.0),
+            limits=httpx.Limits(max_connections=32, max_keepalive_connections=16),
+            follow_redirects=True,
+        )
+    return _R2_CLIENT
+
+
 def _hmac_sha256(key: bytes, msg: str) -> bytes:
     return hmac.new(key, msg.encode("utf-8"), hashlib.sha256).digest()
 
@@ -165,13 +180,13 @@ async def fetch_r2_object(raw_url_or_key: str) -> tuple[bytes, str] | None:
     Returns `(content_bytes, content_type)` or `None` if not found / unconfigured.
     """
     settings = get_settings()
+    client = _get_r2_client()
     if raw_url_or_key.startswith("http://") or raw_url_or_key.startswith("https://"):
-        async with httpx.AsyncClient(timeout=60.0, follow_redirects=True) as client:
-            resp = await client.get(raw_url_or_key)
-            if resp.status_code == 200:
-                ct = resp.headers.get("content-type", "application/octet-stream")
-                return resp.content, ct
-            return None
+        resp = await client.get(raw_url_or_key)
+        if resp.status_code == 200:
+            ct = resp.headers.get("content-type", "application/octet-stream")
+            return resp.content, ct
+        return None
 
     key = extract_r2_object_key(raw_url_or_key)
     if not key:
@@ -195,21 +210,19 @@ async def fetch_r2_object(raw_url_or_key: str) -> tuple[bytes, str] | None:
             secret_key=settings.R2_SECRET_ACCESS_KEY.strip(),
         )
         url = f"https://{host}{canonical_uri}"
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            resp = await client.get(url, headers=headers)
-            if resp.status_code == 200:
-                ct = resp.headers.get("content-type", "application/octet-stream")
-                return resp.content, ct
-            return None
+        resp = await client.get(url, headers=headers)
+        if resp.status_code == 200:
+            ct = resp.headers.get("content-type", "application/octet-stream")
+            return resp.content, ct
+        return None
 
     if settings.R2_PUBLIC_BASE_URL:
         base = settings.R2_PUBLIC_BASE_URL.rstrip("/")
-        async with httpx.AsyncClient(timeout=60.0, follow_redirects=True) as client:
-            resp = await client.get(f"{base}/{encoded_key}")
-            if resp.status_code == 200:
-                ct = resp.headers.get("content-type", "application/octet-stream")
-                return resp.content, ct
-            return None
+        resp = await client.get(f"{base}/{encoded_key}")
+        if resp.status_code == 200:
+            ct = resp.headers.get("content-type", "application/octet-stream")
+            return resp.content, ct
+        return None
 
     return None
 
@@ -239,9 +252,9 @@ async def proxy_r2_pdf_response(
     if range_header:
         req_headers["Range"] = range_header
 
+    client = _get_r2_client()
     if method.upper() == "HEAD":
-        async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as client:
-            r = await client.head(url, headers=req_headers)
+        r = await client.head(url, headers=req_headers)
         if r.status_code >= 400:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND
@@ -262,13 +275,11 @@ async def proxy_r2_pdf_response(
             headers=out_headers,
         )
 
-    client = httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=20.0), follow_redirects=True)
     stream_ctx = client.stream("GET", url, headers=req_headers)
     r = await stream_ctx.__aenter__()
     if r.status_code >= 400:
         err_code = r.status_code
         await stream_ctx.__aexit__(None, None, None)
-        await client.aclose()
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND
             if err_code == 404
@@ -291,7 +302,6 @@ async def proxy_r2_pdf_response(
                 yield chunk
         finally:
             await stream_ctx.__aexit__(None, None, None)
-            await client.aclose()
 
     return StreamingResponse(
         _body_iter(),

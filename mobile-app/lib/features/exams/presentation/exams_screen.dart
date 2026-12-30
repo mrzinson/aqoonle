@@ -65,6 +65,12 @@ class _ExamsScreenState extends ConsumerState<ExamsScreen> {
           _selectedYear = availableYears.first;
         }
       });
+      if (mounted) {
+        CatalogApiService.instance.prewarmFirstPages(
+          list.where((e) => e.pagesMode == 'webp').map((e) => 'exam_${e.id}'),
+          context: context,
+        );
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -227,6 +233,8 @@ class _ExamsScreenState extends ConsumerState<ExamsScreen> {
                                       pdfUrl: CatalogApiService.instance
                                           .examPdfUrl(exam.id),
                                       cacheKey: 'exam_${exam.id}',
+                                      initialPagesMode: exam.pagesMode,
+                                      initialTotalPages: exam.pageCount,
                                     ),
                                   ),
                                 );

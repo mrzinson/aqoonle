@@ -29,6 +29,7 @@ class _BookItem {
   final String code;
   final String? coverUrl;
   final String? pdfUrl;
+  final String pagesMode;
 
   const _BookItem({
     required this.id,
@@ -43,6 +44,7 @@ class _BookItem {
     required this.code,
     this.coverUrl,
     this.pdfUrl,
+    this.pagesMode = 'pdf',
   });
 
   bool get isPrimary => grade <= 8;
@@ -312,12 +314,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           coverUrl:
               b.hasCover ? CatalogApiService.instance.bookCoverUrl(b.id) : null,
           pdfUrl: b.hasPdf ? CatalogApiService.instance.bookPdfUrl(b.id) : null,
+          pagesMode: b.pagesMode,
         );
       }).toList();
       setState(() {
         _remoteBooks = items;
         _isLoadingBooks = false;
       });
+      if (mounted) {
+        CatalogApiService.instance.prewarmFirstPages(
+          items.where((b) => b.pagesMode == 'webp').map((b) => b.id),
+          context: context,
+        );
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -361,6 +370,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             subtitle: '${book.subject} · ${book.classLabel}',
             pdfUrl: book.pdfUrl!,
             cacheKey: book.id,
+            initialPagesMode: book.pagesMode,
+            initialTotalPages: book.pages,
           ),
         ),
       );

@@ -1,3 +1,4 @@
+import asyncio
 import json
 import time
 from typing import Annotated
@@ -38,6 +39,7 @@ class BookSummaryResponse(BaseModel):
     has_cover: bool
     has_pdf: bool
     page_count: int
+    pages_mode: str = "pdf"
 
 
 class ExamSummaryResponse(BaseModel):
@@ -52,6 +54,25 @@ class ExamSummaryResponse(BaseModel):
     has_cover: bool
     has_pdf: bool
     duration_minutes: int
+    page_count: int = 0
+    pages_mode: str = "pdf"
+
+
+async def _get_webp_manifest_map(prefix: str, ids: list[int]) -> dict[int, int | None]:
+    if not ids:
+        return {}
+    sem = asyncio.Semaphore(16)
+
+    async def _one(item_id: int) -> tuple[int, int | None]:
+        async with sem:
+            return item_id, await _get_webp_manifest_pages(prefix, item_id)
+
+    results = await asyncio.gather(*[_one(i) for i in ids], return_exceptions=True)
+    out: dict[int, int | None] = {}
+    for res in results:
+        if isinstance(res, tuple):
+            out[res[0]] = res[1]
+    return out
 
 
 @router.get("/books", response_model=list[BookSummaryResponse])
@@ -75,7 +96,8 @@ async def list_books(
     stmt = stmt.order_by(asc(Book.grade), asc(Book.subject), asc(Book.title))
 
     res = await db.execute(stmt)
-    rows = res.scalars().all()
+    rows = list(res.scalars().all())
+    manifests = await _get_webp_manifest_map("book_pages", [b.id for b in rows if b.pdf_url])
     return [
         BookSummaryResponse(
             id=b.id,
@@ -88,7 +110,8 @@ async def list_books(
             language=b.language,
             has_cover=bool(b.cover_url),
             has_pdf=bool(b.pdf_url),
-            page_count=b.page_count,
+            page_count=manifests.get(b.id) or b.page_count,
+            pages_mode="webp" if manifests.get(b.id) else "pdf",
         )
         for b in rows
     ]
@@ -323,7 +346,8 @@ async def list_exams(
     stmt = stmt.order_by(desc(Exam.year), asc(Exam.subject), asc(Exam.title))
 
     res = await db.execute(stmt)
-    rows = res.scalars().all()
+    rows = list(res.scalars().all())
+    manifests = await _get_webp_manifest_map("exam_pages", [e.id for e in rows if e.pdf_url])
     return [
         ExamSummaryResponse(
             id=e.id,
@@ -337,6 +361,8 @@ async def list_exams(
             has_cover=bool(e.cover_url),
             has_pdf=bool(e.pdf_url),
             duration_minutes=e.duration_minutes,
+            page_count=manifests.get(e.id) or 0,
+            pages_mode="webp" if manifests.get(e.id) else "pdf",
         )
         for e in rows
     ]

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -17,6 +18,7 @@ class CatalogBook {
   final bool hasCover;
   final bool hasPdf;
   final int pageCount;
+  final String pagesMode;
 
   const CatalogBook({
     required this.id,
@@ -29,6 +31,7 @@ class CatalogBook {
     required this.hasCover,
     required this.hasPdf,
     required this.pageCount,
+    this.pagesMode = 'pdf',
   });
 
   factory CatalogBook.fromJson(Map<String, dynamic> json) {
@@ -43,6 +46,7 @@ class CatalogBook {
       hasCover: json['has_cover'] == true,
       hasPdf: json['has_pdf'] == true,
       pageCount: (json['page_count'] as num?)?.toInt() ?? 0,
+      pagesMode: (json['pages_mode'] as String?) ?? 'pdf',
     );
   }
 }
@@ -58,6 +62,8 @@ class CatalogExam {
   final bool hasCover;
   final bool hasPdf;
   final int durationMinutes;
+  final int pageCount;
+  final String pagesMode;
 
   const CatalogExam({
     required this.id,
@@ -70,6 +76,8 @@ class CatalogExam {
     required this.hasCover,
     required this.hasPdf,
     required this.durationMinutes,
+    this.pageCount = 0,
+    this.pagesMode = 'pdf',
   });
 
   factory CatalogExam.fromJson(Map<String, dynamic> json) {
@@ -84,6 +92,8 @@ class CatalogExam {
       hasCover: json['has_cover'] == true,
       hasPdf: json['has_pdf'] == true,
       durationMinutes: (json['duration_minutes'] as num?)?.toInt() ?? 90,
+      pageCount: (json['page_count'] as num?)?.toInt() ?? 0,
+      pagesMode: (json['pages_mode'] as String?) ?? 'pdf',
     );
   }
 }
@@ -94,19 +104,35 @@ class CatalogApiService {
 
   final Map<String, List<CatalogBook>> _booksCache = {};
   final Map<String, List<CatalogExam>> _examsCache = {};
+  final Map<String, ({String mode, int totalPages})> _manifestCache = {};
+  final Set<String> _prewarmedPage1Keys = {};
+  final Map<String, Future<File?>> _inFlightPageDownloads = {};
 
-  Dio get _dio => Dio(
+  Dio? _dioInstance;
+  String? _dioBaseUrl;
+
+  Dio get _dio {
+    final base = AuthApiService.baseUrl;
+    if (_dioInstance == null || _dioBaseUrl != base) {
+      _dioBaseUrl = base;
+      _dioInstance = Dio(
         BaseOptions(
-          baseUrl: AuthApiService.baseUrl,
+          baseUrl: base,
           connectTimeout: const Duration(seconds: 30),
           receiveTimeout: const Duration(seconds: 45),
         ),
       );
+    }
+    return _dioInstance!;
+  }
 
   String bookCoverUrl(int id) => '${AuthApiService.baseUrl}/v1/books/$id/cover';
   String bookPdfUrl(int id) => '${AuthApiService.baseUrl}/v1/books/$id/pdf';
   String examCoverUrl(int id) => '${AuthApiService.baseUrl}/v1/exams/$id/cover';
   String examPdfUrl(int id) => '${AuthApiService.baseUrl}/v1/exams/$id/pdf';
+
+  ({String mode, int totalPages})? getCachedPagesManifest(String cacheKey) =>
+      _manifestCache[cacheKey];
 
   String? pageImageUrl(String cacheKey, int pageNumber) {
     if (!AuthApiService.isConfigured) return null;
@@ -126,6 +152,8 @@ class CatalogApiService {
 
   Future<({String mode, int totalPages})> fetchPagesManifest(
       String cacheKey) async {
+    final cached = _manifestCache[cacheKey];
+    if (cached != null) return cached;
     if (!AuthApiService.isConfigured) {
       return (mode: 'pdf', totalPages: 0);
     }
@@ -145,10 +173,104 @@ class CatalogApiService {
       if (data != null) {
         final mode = (data['mode'] as String?) ?? 'pdf';
         final total = (data['total_pages'] as num?)?.toInt() ?? 0;
-        return (mode: mode, totalPages: total);
+        final result = (mode: mode, totalPages: total);
+        _manifestCache[cacheKey] = result;
+        return result;
       }
     } catch (_) {}
     return (mode: 'pdf', totalPages: 0);
+  }
+
+  Future<File?> getCachedWebpPageFile(String cacheKey, int pageNumber) async {
+    if (kIsWeb) return null;
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final file =
+          File('${dir.path}/aqoonle_pages/$cacheKey/p_$pageNumber.webp');
+      if (await file.exists() && await file.length() > 100) {
+        return file;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<File?> getOrFetchWebpPageFile(String cacheKey, int pageNumber) async {
+    if (kIsWeb) return null;
+    final existing = await getCachedWebpPageFile(cacheKey, pageNumber);
+    if (existing != null) return existing;
+
+    final inflightKey = '$cacheKey:$pageNumber';
+    final existingFuture = _inFlightPageDownloads[inflightKey];
+    if (existingFuture != null) return existingFuture;
+
+    final fut = _downloadWebpPage(cacheKey, pageNumber);
+    _inFlightPageDownloads[inflightKey] = fut;
+    try {
+      return await fut;
+    } finally {
+      _inFlightPageDownloads.remove(inflightKey);
+    }
+  }
+
+  Future<File?> _downloadWebpPage(String cacheKey, int pageNumber) async {
+    final url = pageImageUrl(cacheKey, pageNumber);
+    if (url == null) return null;
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final folder = Directory('${dir.path}/aqoonle_pages/$cacheKey');
+      if (!await folder.exists()) {
+        await folder.create(recursive: true);
+      }
+      final targetPath = '${folder.path}/p_$pageNumber.webp';
+      final tmpPath = '$targetPath.tmp';
+      final tmpFile = File(tmpPath);
+      if (await tmpFile.exists()) {
+        await tmpFile.delete();
+      }
+      await _dio.download(
+        url,
+        tmpPath,
+        options: Options(receiveTimeout: const Duration(seconds: 30)),
+      );
+      final downloaded = File(tmpPath);
+      if (!await downloaded.exists() || await downloaded.length() < 100) {
+        return null;
+      }
+      final target = File(targetPath);
+      if (await target.exists()) {
+        await target.delete();
+      }
+      return await downloaded.rename(targetPath);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Silently warms Page 1 (the heaviest cold open step) for WebP books/exams
+  /// while the student browses the Library or Exams list.
+  Future<void> prewarmFirstPages(
+    Iterable<String> cacheKeys, {
+    BuildContext? context,
+  }) async {
+    if (!AuthApiService.isConfigured) return;
+    final candidates = cacheKeys
+        .where((k) =>
+            _manifestCache[k]?.mode == 'webp' &&
+            (_manifestCache[k]?.totalPages ?? 0) > 0 &&
+            _prewarmedPage1Keys.add(k))
+        .take(6)
+        .toList();
+    for (final key in candidates) {
+      if (kIsWeb) {
+        if (context == null || !context.mounted) return;
+        final url = pageImageUrl(key, 1);
+        if (url != null) {
+          precacheImage(NetworkImage(url), context).catchError((_) {});
+        }
+      } else {
+        await getOrFetchWebpPageFile(key, 1);
+      }
+    }
   }
 
   Future<List<CatalogBook>> fetchBooks({
@@ -179,6 +301,12 @@ class CatalogApiService {
             .whereType<Map<String, dynamic>>()
             .map(CatalogBook.fromJson)
             .toList();
+        for (final b in list) {
+          if (b.pagesMode == 'webp' && b.pageCount > 0) {
+            _manifestCache['book_${b.id}'] =
+                (mode: 'webp', totalPages: b.pageCount);
+          }
+        }
         _booksCache[cacheKey] = list;
         return list;
       } catch (e) {
@@ -221,6 +349,12 @@ class CatalogApiService {
             .whereType<Map<String, dynamic>>()
             .map(CatalogExam.fromJson)
             .toList();
+        for (final e in list) {
+          if (e.pagesMode == 'webp' && e.pageCount > 0) {
+            _manifestCache['exam_${e.id}'] =
+                (mode: 'webp', totalPages: e.pageCount);
+          }
+        }
         _examsCache[cacheKey] = list;
         return list;
       } catch (e) {

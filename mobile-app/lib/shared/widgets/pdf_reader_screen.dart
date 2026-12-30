@@ -1,7 +1,9 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,6 +33,8 @@ class PdfReaderScreen extends ConsumerStatefulWidget {
   final String pdfUrl;
   final String cacheKey;
   final int initialPage;
+  final String? initialPagesMode;
+  final int? initialTotalPages;
 
   const PdfReaderScreen({
     super.key,
@@ -39,6 +43,8 @@ class PdfReaderScreen extends ConsumerStatefulWidget {
     required this.pdfUrl,
     required this.cacheKey,
     this.initialPage = 1,
+    this.initialPagesMode,
+    this.initialTotalPages,
   });
 
   @override
@@ -91,10 +97,20 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
   }
 
   Future<void> _checkLocalCache() async {
+    final cachedManifest =
+        CatalogApiService.instance.getCachedPagesManifest(widget.cacheKey);
+    final knownWebp = widget.initialPagesMode == 'webp' &&
+        (widget.initialTotalPages ?? 0) > 0;
+    final immediateManifest = knownWebp
+        ? (mode: 'webp', totalPages: widget.initialTotalPages!)
+        : cachedManifest;
+
     final pathFuture =
         CatalogApiService.instance.getLocalPdfPath(widget.cacheKey);
-    final manifestFuture =
-        CatalogApiService.instance.fetchPagesManifest(widget.cacheKey);
+    final manifestFuture = immediateManifest != null
+        ? Future.value(immediateManifest)
+        : CatalogApiService.instance.fetchPagesManifest(widget.cacheKey);
+
     final path = await pathFuture;
     final manifest =
         path == null ? await manifestFuture : (mode: 'pdf', totalPages: 0);
@@ -966,15 +982,23 @@ class _FastWebpPageReaderState extends State<_FastWebpPageReader> {
       final pageNum = currentIndex + 1 + off;
       if (pageNum < 1 || pageNum > widget.totalPages) continue;
       if (!_prefetched.add(pageNum)) continue;
-      final url =
-          CatalogApiService.instance.pageImageUrl(widget.cacheKey, pageNum);
-      if (url != null) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
-            precacheImage(NetworkImage(url), context).catchError((_) {
-              _prefetched.remove(pageNum);
-            });
-          }
+      if (kIsWeb) {
+        final url =
+            CatalogApiService.instance.pageImageUrl(widget.cacheKey, pageNum);
+        if (url != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              precacheImage(NetworkImage(url), context).catchError((_) {
+                _prefetched.remove(pageNum);
+              });
+            }
+          });
+        }
+      } else {
+        CatalogApiService.instance
+            .getOrFetchWebpPageFile(widget.cacheKey, pageNum)
+            .then((file) {
+          if (file == null) _prefetched.remove(pageNum);
         });
       }
     }
@@ -1043,65 +1067,162 @@ class _FastWebpPageReaderState extends State<_FastWebpPageReader> {
                               style: AppTypography.subhead(context),
                             ),
                           )
-                        : Image.network(
-                            url,
-                            fit: BoxFit.contain,
-                            filterQuality: FilterQuality.medium,
-                            gaplessPlayback: true,
-                            frameBuilder: (ctx, child, frame, wasSync) {
-                              if (wasSync || frame != null) {
-                                return child;
-                              }
-                              return _PageSkeletonPlaceholder(
+                        : kIsWeb
+                            ? Image.network(
+                                url,
+                                fit: BoxFit.contain,
+                                filterQuality: FilterQuality.medium,
+                                gaplessPlayback: true,
+                                frameBuilder: (ctx, child, frame, wasSync) {
+                                  if (wasSync || frame != null) {
+                                    return child;
+                                  }
+                                  return _PageSkeletonPlaceholder(
+                                    pageNumber: pageNum,
+                                    accent: widget.accent,
+                                  );
+                                },
+                                errorBuilder: (_, __, ___) => _PageErrorBox(
+                                  pageNumber: pageNum,
+                                  accent: widget.accent,
+                                  onRetry: () => setState(() => _retryEpoch++),
+                                ),
+                              )
+                            : _DiskCachedWebpPage(
+                                key: ValueKey('${widget.cacheKey}_$pageNum'),
+                                cacheKey: widget.cacheKey,
                                 pageNumber: pageNum,
+                                retryEpoch: _retryEpoch,
                                 accent: widget.accent,
-                              );
-                            },
-                            errorBuilder: (_, __, ___) => Center(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    CupertinoIcons.wifi_slash,
-                                    size: 28,
-                                    color: AppColors.secondaryLabel(context),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    'Bogga $pageNum lama soo dejin karin',
-                                    style: AppTypography.footnote(context),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  CupertinoButton(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 6,
-                                    ),
-                                    color:
-                                        widget.accent.withValues(alpha: 0.14),
-                                    borderRadius: BorderRadius.circular(
-                                      AppSpacing.radiusPill,
-                                    ),
-                                    onPressed: () =>
-                                        setState(() => _retryEpoch++),
-                                    child: Text(
-                                      'Dib u tijaabi',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: widget.accent,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                                onRetry: () => setState(() => _retryEpoch++),
                               ),
-                            ),
-                          ),
                   ),
                 );
               },
             ),
           ),
+        );
+      },
+    );
+  }
+}
+
+class _PageErrorBox extends StatelessWidget {
+  final int pageNumber;
+  final Color accent;
+  final VoidCallback onRetry;
+
+  const _PageErrorBox({
+    required this.pageNumber,
+    required this.accent,
+    required this.onRetry,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            CupertinoIcons.wifi_slash,
+            size: 28,
+            color: AppColors.secondaryLabel(context),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Bogga $pageNumber lama soo dejin karin',
+            style: AppTypography.footnote(context),
+          ),
+          const SizedBox(height: 8),
+          CupertinoButton(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 6,
+            ),
+            color: accent.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+            onPressed: onRetry,
+            child: Text(
+              'Dib u tijaabi',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: accent,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DiskCachedWebpPage extends StatefulWidget {
+  final String cacheKey;
+  final int pageNumber;
+  final int retryEpoch;
+  final Color accent;
+  final VoidCallback onRetry;
+
+  const _DiskCachedWebpPage({
+    super.key,
+    required this.cacheKey,
+    required this.pageNumber,
+    required this.retryEpoch,
+    required this.accent,
+    required this.onRetry,
+  });
+
+  @override
+  State<_DiskCachedWebpPage> createState() => _DiskCachedWebpPageState();
+}
+
+class _DiskCachedWebpPageState extends State<_DiskCachedWebpPage> {
+  late Future<File?> _fileFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _fileFuture = CatalogApiService.instance
+        .getOrFetchWebpPageFile(widget.cacheKey, widget.pageNumber);
+  }
+
+  @override
+  void didUpdateWidget(covariant _DiskCachedWebpPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.retryEpoch != widget.retryEpoch ||
+        oldWidget.pageNumber != widget.pageNumber ||
+        oldWidget.cacheKey != widget.cacheKey) {
+      _fileFuture = CatalogApiService.instance
+          .getOrFetchWebpPageFile(widget.cacheKey, widget.pageNumber);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<File?>(
+      future: _fileFuture,
+      builder: (context, snap) {
+        if (snap.connectionState == ConnectionState.waiting) {
+          return _PageSkeletonPlaceholder(
+            pageNumber: widget.pageNumber,
+            accent: widget.accent,
+          );
+        }
+        final file = snap.data;
+        if (file == null) {
+          return _PageErrorBox(
+            pageNumber: widget.pageNumber,
+            accent: widget.accent,
+            onRetry: widget.onRetry,
+          );
+        }
+        return Image.file(
+          file,
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.medium,
+          gaplessPlayback: true,
         );
       },
     );
