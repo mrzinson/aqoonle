@@ -262,6 +262,10 @@ async def telegram_billing_webhook(
 _last_sms_gateway_heartbeat: datetime | None = None
 
 
+def get_last_sms_gateway_heartbeat() -> datetime | None:
+    return _last_sms_gateway_heartbeat
+
+
 def _parse_sms_webhook_payload(raw_body: bytes, content_type: str = "") -> dict[str, Any]:
     """Parses JSON or MacroDroid unescaped-newline JSON / form payloads safely."""
     text = raw_body.decode("utf-8", errors="replace").strip()

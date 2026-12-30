@@ -1,6 +1,6 @@
 from app.db.base import Base
 from app.db.models.ai_exam import AiExam
-from app.db.models.billing import PaymentRequest, SmsReceipt, Subscription
+from app.db.models.billing import AiUsageLog, PaymentRequest, SmsReceipt, Subscription
 from app.db.models.book import Book, Page
 from app.db.models.chat import ChatMessage, ChatThread
 from app.db.models.exam import Exam, ExamAttempt, Question
@@ -22,6 +22,7 @@ __all__ = [
     "Subscription",
     "PaymentRequest",
     "SmsReceipt",
+    "AiUsageLog",
     "AiExam",
     "StudyPlan",
     "StudyPlanItem",

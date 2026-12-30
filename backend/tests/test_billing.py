@@ -1,8 +1,12 @@
+import hashlib
+import hmac
+import time
 import unittest
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 from app.api.v1.billing import _parse_sms_webhook_payload
+from app.api.v1.founder import verify_founder_signature
 from app.db.models.billing import PaymentRequest, Subscription
 from app.services.billing_service import (
     _FreeTrialKeyPool,
@@ -177,6 +181,54 @@ class BillingServiceTests(unittest.TestCase):
         parsed2 = _parse_sms_webhook_payload(raw_with_quotes, "application/json")
         self.assertEqual(parsed2["sender"], "ZAAD")
         self.assertIn("634001122", parsed2["message"])
+
+    def test_founder_hmac_signature_verification_and_expiry(self):
+        secret = "founder-secret-123"
+        now_ts = str(int(time.time()))
+        method = "GET"
+        path_q = "/v1/founder/dashboard?days=30"
+        canonical = f"{method}\n{path_q}\n{now_ts}\n".encode()
+        sig = hmac.new(secret.encode(), canonical, hashlib.sha256).hexdigest()
+
+        with patch("app.api.v1.founder.get_settings") as mock_s:
+            mock_s.return_value.SMS_WEBHOOK_SECRET = secret
+            mock_s.return_value.is_production = True
+
+            self.assertTrue(
+                verify_founder_signature(
+                    method=method,
+                    path_and_query=path_q,
+                    raw_body=b"",
+                    timestamp_header=now_ts,
+                    signature_header=sig,
+                    secret_header=None,
+                )
+            )
+            # Expired timestamp (> 300s) fails
+            old_ts = str(int(time.time()) - 600)
+            old_can = f"{method}\n{path_q}\n{old_ts}\n".encode()
+            old_sig = hmac.new(secret.encode(), old_can, hashlib.sha256).hexdigest()
+            self.assertFalse(
+                verify_founder_signature(
+                    method=method,
+                    path_and_query=path_q,
+                    raw_body=b"",
+                    timestamp_header=old_ts,
+                    signature_header=old_sig,
+                    secret_header=None,
+                )
+            )
+            # Tampered path fails
+            self.assertFalse(
+                verify_founder_signature(
+                    method=method,
+                    path_and_query="/v1/founder/users",
+                    raw_body=b"",
+                    timestamp_header=now_ts,
+                    signature_header=sig,
+                    secret_header=None,
+                )
+            )
 
 
 if __name__ == "__main__":

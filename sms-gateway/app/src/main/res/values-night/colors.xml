@@ -1,15 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="bg_primary">#000000</color>
-    <color name="bg_card">#1C1C1E</color>
+    <color name="bg_ambient_orb">#2BFF7A45</color>
+    <color name="bg_card">#CC1C1C1E</color>
+    <color name="bg_dock">#DC1C1C1E</color>
+    <color name="glass_stroke">#30FFFFFF</color>
+    <color name="glass_outer_stroke">#18FFFFFF</color>
     <color name="bg_input">#2C2C2E</color>
     <color name="text_primary">#FFFFFF</color>
     <color name="text_secondary">#98989F</color>
-    <color name="separator">#2C2C2E</color>
+    <color name="separator">#24FFFFFF</color>
     <color name="accent">#FF7A45</color>
-    <color name="accent_soft">#26FF7A45</color>
+    <color name="accent_soft">#28FF7A45</color>
     <color name="success">#32D74B</color>
     <color name="success_soft">#2432D74B</color>
     <color name="warning">#FF9F0A</color>
+    <color name="warning_soft">#24FF9F0A</color>
     <color name="danger">#FF453A</color>
+    <color name="danger_soft">#24FF453A</color>
+    <color name="key_surface">#B82C2C2E</color>
 </resources>

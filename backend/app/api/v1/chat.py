@@ -409,6 +409,7 @@ async def stream_chat(
                         prompt_tokens=usage_out.get("prompt_tokens", 0),
                         output_tokens=usage_out.get("output_tokens", 0),
                         model_name=entitlement.model_name if entitlement else "gemini-3.5-flash-lite",
+                        source=data.mode,
                     )
             except Exception as exc:
                 logger.warning("Failed to record chat usage: %s", exc)

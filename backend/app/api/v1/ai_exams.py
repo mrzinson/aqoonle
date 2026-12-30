@@ -103,6 +103,7 @@ async def generate_ai_exam(
         prompt_tokens=p_tokens,
         output_tokens=o_tokens,
         model_name=used_model,
+        source="exam_generate",
     )
 
     exam = AiExam(
@@ -212,6 +213,7 @@ async def submit_ai_exam(
             prompt_tokens=p_tokens,
             output_tokens=o_tokens,
             model_name=used_model,
+            source="exam_grade",
         )
 
     exam.answers_json = data.answers

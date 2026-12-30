@@ -7,7 +7,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.db.models.billing import Subscription
+from app.db.models.billing import AiUsageLog, PaymentRequest, Subscription
+from app.services.telegram_billing_bot import edit_telegram_payment_message
 
 SLSH_RATE = 14000
 
@@ -364,10 +365,19 @@ async def record_chat_usage(
     prompt_tokens: int,
     output_tokens: int,
     model_name: str,
+    source: str = "chat",
+    used_free_pool: bool | None = None,
 ) -> None:
     sub = await get_or_create_subscription(db, user_id)
     today = datetime.now(UTC).date()
     sub.messages_used += 1
+
+    cost = estimate_token_cost_usd(prompt_tokens, output_tokens, model_name)
+    free_pool = (
+        used_free_pool
+        if used_free_pool is not None
+        else (sub.plan == "free_trial" and bool(get_settings().free_trial_api_keys))
+    )
 
     if sub.plan == "free_trial":
         if sub.trial_last_reset_date != today:
@@ -376,10 +386,66 @@ async def record_chat_usage(
         else:
             sub.trial_messages_today += 1
     else:
-        cost = estimate_token_cost_usd(prompt_tokens, output_tokens, model_name)
         sub.internal_spent_usd = min(sub.internal_budget_usd, sub.internal_spent_usd + cost)
 
+    db.add(
+        AiUsageLog(
+            user_id=user_id,
+            source=(source or "chat")[:30],
+            model_name=(model_name or "gemini-3.5-flash-lite")[:80],
+            prompt_tokens=max(0, int(prompt_tokens)),
+            output_tokens=max(0, int(output_tokens)),
+            estimated_cost_usd=cost,
+            used_free_pool=free_pool,
+        )
+    )
     await db.commit()
+
+
+async def apply_payment_decision(
+    db: AsyncSession,
+    payment: PaymentRequest,
+    *,
+    action: str,
+    channel_label: str = "Telegram",
+) -> str:
+    """Applies an approve/reject decision cleanly and syncs the admin Telegram message."""
+    if action == "approve":
+        await activate_paid_plan(db, payment.user_id, payment.plan)
+        payment.status = "approved"
+        payment.reviewed_at = datetime.now(UTC)
+        payment.admin_note = "Qorshahaaga si guul leh ayaa loo furay!"
+        await db.commit()
+        await edit_telegram_payment_message(
+            message_id=payment.telegram_message_id,
+            updated_text=(
+                f"✅ <b>APPROVED — Request #{payment.id}</b>\n"
+                f"Plan: <b>{payment.plan.upper()}</b> (${payment.amount_usd:.2f})\n"
+                f"Sender: <code>{payment.sender_phone}</code>\n"
+                f"<i>Reviewed via {channel_label}</i>"
+            ),
+        )
+        return "approved"
+
+    if action == "reject":
+        payment.status = "rejected"
+        payment.reviewed_at = datetime.now(UTC)
+        payment.admin_note = (
+            "Lacagta lagaama hayo, fadlan soo dir ama la xidhiidh caawinta."
+        )
+        await db.commit()
+        await edit_telegram_payment_message(
+            message_id=payment.telegram_message_id,
+            updated_text=(
+                f"❌ <b>REJECTED — Request #{payment.id}</b>\n"
+                f"Plan: <b>{payment.plan.upper()}</b> (${payment.amount_usd:.2f})\n"
+                f"Sender: <code>{payment.sender_phone}</code>\n"
+                f"<i>Reviewed via {channel_label}</i>"
+            ),
+        )
+        return "rejected"
+
+    raise ValueError(f"Unsupported payment decision: {action}")
 
 
 async def activate_paid_plan(db: AsyncSession, user_id: int, plan: str) -> Subscription:
