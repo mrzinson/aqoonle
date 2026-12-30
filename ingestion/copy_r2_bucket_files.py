@@ -14,6 +14,7 @@ import hashlib
 import hmac
 import os
 import sys
+import time
 import urllib.parse
 from datetime import UTC, datetime
 from pathlib import Path
@@ -22,10 +23,13 @@ import httpx
 import pymysql
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app.core.config import get_settings
-from app.services.storage_service import extract_r2_object_key
+from ingestion.optimize_pdfs import list_r2_objects  # noqa: E402
+
+from app.core.config import get_settings  # noqa: E402
+from app.services.storage_service import extract_r2_object_key  # noqa: E402
 
 
 def _hmac_sha256(key: bytes, msg: str) -> bytes:
@@ -132,35 +136,44 @@ def main() -> None:
         )
 
     keys = _collect_keys(settings)
-    print(f"Found {len(keys)} R2 object keys in Aqoonle DB.")
+    existing_objs = list_r2_objects(settings)
+    missing_keys = [k for k in keys if k not in existing_objs]
+    # Fetch covers & smaller exam PDFs before remaining large textbooks so exams become usable immediately
+    priority_order = ("books_images/", "exams_images/", "exams_pdfs/", "books_pdfs/")
+    missing_keys.sort(
+        key=lambda k: (
+            next((i for i, p in enumerate(priority_order) if k.startswith(p)), 99),
+            k,
+        )
+    )
+    print(
+        f"Found {len(keys)} R2 object keys in Aqoonle DB "
+        f"({len(keys) - len(missing_keys)} already in R2, {len(missing_keys)} remaining).",
+        flush=True,
+    )
+
+    if not missing_keys:
+        print("All keys are already present in R2!")
+        return
 
     dst_host = f"{dst_account}.r2.cloudflarestorage.com"
     src_host = f"{src_account}.r2.cloudflarestorage.com"
 
     copied = 0
-    skipped = 0
+    skipped = len(keys) - len(missing_keys)
     failed = 0
+    total_bytes = 0
 
-    with httpx.Client(timeout=httpx.Timeout(180.0, connect=20.0), follow_redirects=True) as client:
-        for idx, key in enumerate(keys, start=1):
-            print(f"[{idx}/{len(keys)}] Processing {key}...", flush=True)
+    with httpx.Client(
+        timeout=httpx.Timeout(connect=30.0, read=240.0, write=600.0, pool=30.0),
+        follow_redirects=True,
+    ) as client:
+        for idx, key in enumerate(missing_keys, start=1):
+            print(f"[{idx}/{len(missing_keys)}] Downloading {key}...", flush=True)
             encoded_key = "/".join(urllib.parse.quote(p, safe="") for p in key.split("/"))
             dst_uri = f"/{dst_bucket}/{encoded_key}"
 
             try:
-                # Skip if already exists in destination bucket
-                head_headers = _sign_r2_request(
-                    method="HEAD",
-                    host=dst_host,
-                    canonical_uri=dst_uri,
-                    access_key=dst_ak,
-                    secret_key=dst_sk,
-                )
-                head_resp = client.head(f"https://{dst_host}{dst_uri}", headers=head_headers)
-                if head_resp.status_code == 200:
-                    skipped += 1
-                    continue
-
                 # Download from source
                 if src_proxy:
                     quoted_key = urllib.parse.quote(key, safe="")
@@ -179,8 +192,15 @@ def main() -> None:
                     src_resp = client.get(f"https://{src_host}{src_uri}", headers=src_headers)
 
                 if src_resp.status_code != 200:
-                    print(f"[{idx}/{len(keys)}] MISSING ({src_resp.status_code}): {key}", flush=True)
+                    body_preview = src_resp.text[:240]
+                    print(f"[{idx}/{len(missing_keys)}] MISSING ({src_resp.status_code}): {key}", flush=True)
                     failed += 1
+                    if src_resp.status_code == 403 and "cap exceeded" in body_preview.lower():
+                        print(
+                            "STOPPED: Backblaze B2 daily download bandwidth cap reached. Re-run tomorrow to resume.",
+                            flush=True,
+                        )
+                        break
                     continue
 
                 ct = src_resp.headers.get("content-type", "application/octet-stream")
@@ -200,18 +220,71 @@ def main() -> None:
                 )
                 if put_resp.status_code in (200, 201):
                     copied += 1
-                    print(f"[{idx}/{len(keys)}] Copied ({len(src_resp.content)} bytes)", flush=True)
+                    total_bytes += len(src_resp.content)
+                    print(
+                        f"[{idx}/{len(missing_keys)}] Copied ({len(src_resp.content) / (1024 * 1024):.2f} MB; "
+                        f"session total {total_bytes / (1024 * 1024):.1f} MB)",
+                        flush=True,
+                    )
                 else:
                     print(
-                        f"[{idx}/{len(keys)}] PUT ERROR ({put_resp.status_code}): {put_resp.text[:160]}",
+                        f"[{idx}/{len(missing_keys)}] PUT ERROR ({put_resp.status_code}): {put_resp.text[:160]}",
                         flush=True,
                     )
                     failed += 1
             except Exception as exc:
-                print(f"[{idx}/{len(keys)}] ERROR: {exc}", flush=True)
+                print(f"[{idx}/{len(missing_keys)}] RETRYING after error: {exc}", flush=True)
+                time.sleep(2.5)
+                try:
+                    if src_proxy:
+                        quoted_key = urllib.parse.quote(key, safe="")
+                        src_resp = client.get(f"{src_proxy}{quoted_key}")
+                    elif src_public:
+                        src_resp = client.get(f"{src_public}/{encoded_key}")
+                    else:
+                        src_uri = f"/{src_bucket}/{encoded_key}"
+                        src_headers = _sign_r2_request(
+                            method="GET",
+                            host=src_host,
+                            canonical_uri=src_uri,
+                            access_key=src_ak,
+                            secret_key=src_sk,
+                        )
+                        src_resp = client.get(f"https://{src_host}{src_uri}", headers=src_headers)
+                    if src_resp.status_code == 200:
+                        ct = src_resp.headers.get("content-type", "application/octet-stream")
+                        put_headers = _sign_r2_request(
+                            method="PUT",
+                            host=dst_host,
+                            canonical_uri=dst_uri,
+                            access_key=dst_ak,
+                            secret_key=dst_sk,
+                            payload=src_resp.content,
+                        )
+                        put_headers["Content-Type"] = ct
+                        put_resp = client.put(
+                            f"https://{dst_host}{dst_uri}",
+                            headers=put_headers,
+                            content=src_resp.content,
+                        )
+                        if put_resp.status_code in (200, 201):
+                            copied += 1
+                            total_bytes += len(src_resp.content)
+                            print(
+                                f"[{idx}/{len(missing_keys)}] Copied on retry ({len(src_resp.content) / (1024 * 1024):.2f} MB; "
+                                f"session total {total_bytes / (1024 * 1024):.1f} MB)",
+                                flush=True,
+                            )
+                            continue
+                    print(f"[{idx}/{len(missing_keys)}] ERROR after retry: status={src_resp.status_code}", flush=True)
+                except Exception as exc2:
+                    print(f"[{idx}/{len(missing_keys)}] ERROR after retry: {exc2}", flush=True)
                 failed += 1
 
-    print(f"Done! copied={copied}, skipped={skipped}, failed={failed}", flush=True)
+    print(
+        f"Done! copied={copied}, skipped={skipped}, failed={failed}, downloaded_mb={total_bytes / (1024 * 1024):.1f}",
+        flush=True,
+    )
 
 
 if __name__ == "__main__":
