@@ -108,6 +108,49 @@ class CatalogApiService {
   String examCoverUrl(int id) => '${AuthApiService.baseUrl}/v1/exams/$id/cover';
   String examPdfUrl(int id) => '${AuthApiService.baseUrl}/v1/exams/$id/pdf';
 
+  String? pageImageUrl(String cacheKey, int pageNumber) {
+    if (!AuthApiService.isConfigured) return null;
+    if (cacheKey.startsWith('book_')) {
+      final id = int.tryParse(cacheKey.substring(5));
+      if (id != null) {
+        return '${AuthApiService.baseUrl}/v1/books/$id/pages/$pageNumber/image';
+      }
+    } else if (cacheKey.startsWith('exam_')) {
+      final id = int.tryParse(cacheKey.substring(5));
+      if (id != null) {
+        return '${AuthApiService.baseUrl}/v1/exams/$id/pages/$pageNumber/image';
+      }
+    }
+    return null;
+  }
+
+  Future<({String mode, int totalPages})> fetchPagesManifest(
+      String cacheKey) async {
+    if (!AuthApiService.isConfigured) {
+      return (mode: 'pdf', totalPages: 0);
+    }
+    String? path;
+    if (cacheKey.startsWith('book_')) {
+      final id = int.tryParse(cacheKey.substring(5));
+      if (id != null) path = '/v1/books/$id/pages-manifest';
+    } else if (cacheKey.startsWith('exam_')) {
+      final id = int.tryParse(cacheKey.substring(5));
+      if (id != null) path = '/v1/exams/$id/pages-manifest';
+    }
+    if (path == null) return (mode: 'pdf', totalPages: 0);
+
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(path);
+      final data = res.data;
+      if (data != null) {
+        final mode = (data['mode'] as String?) ?? 'pdf';
+        final total = (data['total_pages'] as num?)?.toInt() ?? 0;
+        return (mode: mode, totalPages: total);
+      }
+    } catch (_) {}
+    return (mode: 'pdf', totalPages: 0);
+  }
+
   Future<List<CatalogBook>> fetchBooks({
     String? curriculum,
     int? grade,

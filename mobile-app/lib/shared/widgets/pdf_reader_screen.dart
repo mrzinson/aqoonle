@@ -48,11 +48,15 @@ class PdfReaderScreen extends ConsumerStatefulWidget {
 class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
     with SingleTickerProviderStateMixin {
   final PdfViewerController _controller = PdfViewerController();
+  final ScrollController _webpScrollCtrl = ScrollController();
   final GlobalKey _pdfRepaintKey = GlobalKey();
   late final AnimationController _perimeterCtrl;
 
   String? _localPath;
   bool _checkingCache = true;
+  bool _useFastWebp = false;
+  int _fastTotalPages = 0;
+  double _webpItemExtent = 480.0;
   int _currentPage = 1;
   int _totalPages = 0;
   List<PdfOutlineNode> _outline = const [];
@@ -82,12 +86,19 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
   @override
   void dispose() {
     _perimeterCtrl.dispose();
+    _webpScrollCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _checkLocalCache() async {
-    final path =
-        await CatalogApiService.instance.getLocalPdfPath(widget.cacheKey);
+    final pathFuture =
+        CatalogApiService.instance.getLocalPdfPath(widget.cacheKey);
+    final manifestFuture =
+        CatalogApiService.instance.fetchPagesManifest(widget.cacheKey);
+    final path = await pathFuture;
+    final manifest =
+        path == null ? await manifestFuture : (mode: 'pdf', totalPages: 0);
+
     int? savedPage;
     if (widget.initialPage <= 1) {
       try {
@@ -96,13 +107,53 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
       } catch (_) {}
     }
     if (!mounted) return;
+    final isWebp =
+        path == null && manifest.mode == 'webp' && manifest.totalPages > 0;
+    final startPage = widget.initialPage > 1
+        ? widget.initialPage
+        : (savedPage != null && savedPage > 1 ? savedPage : 1);
+
     setState(() {
       _localPath = path;
-      if (savedPage != null && savedPage > 1) {
-        _currentPage = savedPage;
+      _useFastWebp = isWebp;
+      _fastTotalPages = manifest.totalPages;
+      if (isWebp) {
+        _totalPages = manifest.totalPages;
+        _currentPage = startPage.clamp(1, manifest.totalPages);
+      } else if (startPage > 1) {
+        _currentPage = startPage;
       }
       _checkingCache = false;
     });
+
+    if (isWebp && _currentPage > 1) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _jumpToPage(_currentPage, animate: false);
+      });
+    }
+  }
+
+  void _jumpToPage(int pageNumber, {bool animate = true}) {
+    final clamped =
+        _totalPages > 0 ? pageNumber.clamp(1, _totalPages) : pageNumber;
+    if (_useFastWebp) {
+      if (!_webpScrollCtrl.hasClients) return;
+      final offset = ((clamped - 1) * _webpItemExtent)
+          .clamp(0.0, _webpScrollCtrl.position.maxScrollExtent);
+      if (animate) {
+        _webpScrollCtrl.animateTo(
+          offset,
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+        );
+      } else {
+        _webpScrollCtrl.jumpTo(offset);
+      }
+      setState(() => _currentPage = clamped);
+      _saveLastPage(clamped);
+    } else {
+      _controller.goToPage(pageNumber: clamped);
+    }
   }
 
   Future<void> _saveLastPage(int pageNumber) async {
@@ -297,7 +348,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                     final target = int.tryParse(pageCtrl.text.trim());
                     Navigator.of(ctx).pop();
                     if (target != null && target >= 1) {
-                      _controller.goToPage(pageNumber: target);
+                      _jumpToPage(target);
                     }
                   },
                   child: const Text('Tag'),
@@ -312,7 +363,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
               CupertinoActionSheetAction(
                 onPressed: () {
                   Navigator.of(ctx).pop();
-                  _controller.goToPage(pageNumber: node.dest!.pageNumber);
+                  _jumpToPage(node.dest!.pageNumber);
                 },
                 child: Text(
                   '${node.title} (p.${node.dest!.pageNumber})',
@@ -438,7 +489,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
       });
 
       if (targetPage != null && targetPage >= 1 && targetPage <= _totalPages) {
-        _controller.goToPage(pageNumber: targetPage);
+        _jumpToPage(targetPage);
         if (mounted) {
           setState(() => _autoCollapseToken++);
         }
@@ -634,14 +685,30 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                                     controller: _controller,
                                     params: viewerParams,
                                   )
-                                : PdfViewer.uri(
-                                    Uri.parse(widget.pdfUrl),
-                                    controller: _controller,
-                                    params: viewerParams,
-                                    preferRangeAccess: true,
-                                    useProgressiveLoading: true,
-                                    timeout: const Duration(seconds: 25),
-                                  ),
+                                : _useFastWebp
+                                    ? _FastWebpPageReader(
+                                        cacheKey: widget.cacheKey,
+                                        totalPages: _fastTotalPages,
+                                        scrollController: _webpScrollCtrl,
+                                        accent: accent,
+                                        onItemExtentChanged: (extent) {
+                                          _webpItemExtent = extent;
+                                        },
+                                        onPageChanged: (page) {
+                                          if (page != _currentPage) {
+                                            setState(() => _currentPage = page);
+                                            _saveLastPage(page);
+                                          }
+                                        },
+                                      )
+                                    : PdfViewer.uri(
+                                        Uri.parse(widget.pdfUrl),
+                                        controller: _controller,
+                                        params: viewerParams,
+                                        preferRangeAccess: true,
+                                        useProgressiveLoading: true,
+                                        timeout: const Duration(seconds: 25),
+                                      ),
                           ),
                         ),
                         if (_askAiMode && _visualCropActive)
@@ -863,5 +930,271 @@ class _PerimeterReadingPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _PerimeterReadingPainter oldDelegate) {
     return oldDelegate.progress != progress || oldDelegate.accent != accent;
+  }
+}
+
+/// Ultra-fast page-by-page WebP textbook reader with pinch-zoom, silent
+/// background prefetching of upcoming pages, and smooth skeleton placeholders.
+class _FastWebpPageReader extends StatefulWidget {
+  final String cacheKey;
+  final int totalPages;
+  final ScrollController scrollController;
+  final Color accent;
+  final ValueChanged<double> onItemExtentChanged;
+  final ValueChanged<int> onPageChanged;
+
+  const _FastWebpPageReader({
+    required this.cacheKey,
+    required this.totalPages,
+    required this.scrollController,
+    required this.accent,
+    required this.onItemExtentChanged,
+    required this.onPageChanged,
+  });
+
+  @override
+  State<_FastWebpPageReader> createState() => _FastWebpPageReaderState();
+}
+
+class _FastWebpPageReaderState extends State<_FastWebpPageReader> {
+  final Set<int> _prefetched = <int>{};
+  int _retryEpoch = 0;
+
+  void _prefetchAround(int currentIndex) {
+    const offsets = [-1, 1, 2, 3];
+    for (final off in offsets) {
+      final pageNum = currentIndex + 1 + off;
+      if (pageNum < 1 || pageNum > widget.totalPages) continue;
+      if (!_prefetched.add(pageNum)) continue;
+      final url =
+          CatalogApiService.instance.pageImageUrl(widget.cacheKey, pageNum);
+      if (url != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            precacheImage(NetworkImage(url), context).catchError((_) {
+              _prefetched.remove(pageNum);
+            });
+          }
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cardWidth = (constraints.maxWidth - 20).clamp(240.0, 900.0);
+        final cardHeight = cardWidth * 1.34;
+        const spacing = 10.0;
+        final itemExtent = cardHeight + spacing;
+        widget.onItemExtentChanged(itemExtent);
+
+        return NotificationListener<ScrollNotification>(
+          onNotification: (n) {
+            if (n is ScrollUpdateNotification && itemExtent > 0) {
+              final approxPage =
+                  ((n.metrics.pixels + (cardHeight * 0.35)) / itemExtent)
+                          .floor() +
+                      1;
+              widget.onPageChanged(approxPage.clamp(1, widget.totalPages));
+            }
+            return false;
+          },
+          child: InteractiveViewer(
+            minScale: 1.0,
+            maxScale: 4.5,
+            panEnabled: true,
+            scaleEnabled: true,
+            child: ListView.builder(
+              controller: widget.scrollController,
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 76),
+              itemExtent: itemExtent,
+              itemCount: widget.totalPages,
+              cacheExtent: itemExtent * 2,
+              itemBuilder: (context, index) {
+                final pageNum = index + 1;
+                _prefetchAround(index);
+                final baseUrl = CatalogApiService.instance
+                    .pageImageUrl(widget.cacheKey, pageNum);
+                final url = _retryEpoch == 0 || baseUrl == null
+                    ? baseUrl
+                    : '$baseUrl?r=$_retryEpoch';
+
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: spacing),
+                  child: Container(
+                    width: cardWidth,
+                    height: cardHeight,
+                    decoration: BoxDecoration(
+                      color: AppColors.cardBackground(context),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: AppColors.separator(context),
+                        width: 0.5,
+                      ),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: url == null
+                        ? Center(
+                            child: Text(
+                              'Bogga $pageNum',
+                              style: AppTypography.subhead(context),
+                            ),
+                          )
+                        : Image.network(
+                            url,
+                            fit: BoxFit.contain,
+                            filterQuality: FilterQuality.medium,
+                            gaplessPlayback: true,
+                            frameBuilder: (ctx, child, frame, wasSync) {
+                              if (wasSync || frame != null) {
+                                return child;
+                              }
+                              return _PageSkeletonPlaceholder(
+                                pageNumber: pageNum,
+                                accent: widget.accent,
+                              );
+                            },
+                            errorBuilder: (_, __, ___) => Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    CupertinoIcons.wifi_slash,
+                                    size: 28,
+                                    color: AppColors.secondaryLabel(context),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'Bogga $pageNum lama soo dejin karin',
+                                    style: AppTypography.footnote(context),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  CupertinoButton(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 6,
+                                    ),
+                                    color:
+                                        widget.accent.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(
+                                      AppSpacing.radiusPill,
+                                    ),
+                                    onPressed: () =>
+                                        setState(() => _retryEpoch++),
+                                    child: Text(
+                                      'Dib u tijaabi',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: widget.accent,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _PageSkeletonPlaceholder extends StatefulWidget {
+  final int pageNumber;
+  final Color accent;
+
+  const _PageSkeletonPlaceholder({
+    required this.pageNumber,
+    required this.accent,
+  });
+
+  @override
+  State<_PageSkeletonPlaceholder> createState() =>
+      _PageSkeletonPlaceholderState();
+}
+
+class _PageSkeletonPlaceholderState extends State<_PageSkeletonPlaceholder>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulseCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulseCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _pulseCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final base = AppColors.background(context);
+    return AnimatedBuilder(
+      animation: _pulseCtrl,
+      builder: (context, _) {
+        final alpha = reduceMotion ? 0.55 : (0.35 + (_pulseCtrl.value * 0.45));
+        return Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(
+                    width: 90,
+                    height: 12,
+                    decoration: BoxDecoration(
+                      color: base.withValues(alpha: alpha),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                  ),
+                  Text(
+                    'p.${widget.pageNumber}',
+                    style: AppTypography.caption(context),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              for (var i = 0; i < 6; i++) ...[
+                Container(
+                  width: i == 5 ? 160 : double.infinity,
+                  height: 12,
+                  decoration: BoxDecoration(
+                    color: base.withValues(alpha: alpha),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              const Spacer(),
+              Center(
+                child: CupertinoActivityIndicator(
+                  radius: 11,
+                  color: widget.accent,
+                ),
+              ),
+              const Spacer(),
+            ],
+          ),
+        );
+      },
+    );
   }
 }

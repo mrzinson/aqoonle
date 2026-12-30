@@ -219,10 +219,11 @@ async def proxy_r2_pdf_response(
     *,
     method: str = "GET",
     range_header: str | None = None,
+    default_content_type: str = "application/pdf",
 ):
     """
-    Streams a PDF (or exact byte Range chunk) directly from Cloudflare R2 to the client
-    so browser/Flutter Web viewers get proper CORS + 206 Partial Content headers.
+    Streams an R2 object (PDF with Range support or WebP page image) through FastAPI
+    so browser/Flutter Web clients get proper CORS + 206 Partial Content headers.
     """
     from fastapi import HTTPException, Response, status
     from fastapi.responses import StreamingResponse
@@ -257,7 +258,7 @@ async def proxy_r2_pdf_response(
         return Response(
             content=b"",
             status_code=r.status_code,
-            media_type=r.headers.get("content-type", "application/pdf"),
+            media_type=r.headers.get("content-type", default_content_type),
             headers=out_headers,
         )
 
@@ -295,6 +296,6 @@ async def proxy_r2_pdf_response(
     return StreamingResponse(
         _body_iter(),
         status_code=r.status_code,
-        media_type=r.headers.get("content-type", "application/pdf"),
+        media_type=r.headers.get("content-type", default_content_type),
         headers=out_headers,
     )

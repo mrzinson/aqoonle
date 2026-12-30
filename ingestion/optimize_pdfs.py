@@ -431,7 +431,69 @@ def _r2_download(client: httpx.Client, settings, key: str, total_bytes: int | No
     return bytes(buf)
 
 
-def _r2_upload(client: httpx.Client, settings, key: str, data: bytes) -> None:
+def _extract_or_render_pages_webp(
+    pdf_bytes: bytes,
+    *,
+    max_width: int = 1100,
+    webp_quality: int = 78,
+) -> list[bytes]:
+    """
+    Converts each page of a PDF into a lightweight WebP image (~45-85 KB per page).
+    Uses `pypdfium2` for full vector+text+image rendering when available, with a
+    fast `pikepdf` + `Pillow` fallback for single-image scanned books.
+    """
+    from PIL import Image
+
+    pages_webp: list[bytes] = []
+    try:
+        import pypdfium2 as pdfium
+
+        doc = pdfium.PdfDocument(pdf_bytes)
+        try:
+            for idx in range(len(doc)):
+                page = doc[idx]
+                pw, ph = page.get_size()
+                scale = max(1.0, min(2.2, max_width / max(pw, 1.0)))
+                bitmap = page.render(scale=scale)
+                pil_img = bitmap.to_pil().convert("RGB")
+                if pil_img.width > max_width:
+                    new_h = max(1, int(round(pil_img.height * (max_width / pil_img.width))))
+                    pil_img = pil_img.resize((max_width, new_h), Image.Resampling.LANCZOS)
+                buf = io.BytesIO()
+                pil_img.save(buf, format="WEBP", quality=webp_quality, method=6)
+                pages_webp.append(buf.getvalue())
+                page.close()
+        finally:
+            doc.close()
+        return pages_webp
+    except ImportError as exc:
+        import pikepdf
+
+        with pikepdf.open(io.BytesIO(pdf_bytes)) as pdf:
+            for page in pdf.pages:
+                imgs = list(page.get_images().items())
+                if not imgs:
+                    raise RuntimeError("Vector PDF requires pypdfium2 to render page to WebP.") from exc
+                _, raw_obj = imgs[0]
+                pil_img = pikepdf.PdfImage(raw_obj).as_pil_image().convert("RGB")
+                if pil_img.width > max_width:
+                    new_h = max(1, int(round(pil_img.height * (max_width / pil_img.width))))
+                    pil_img = pil_img.resize((max_width, new_h), Image.Resampling.LANCZOS)
+                buf = io.BytesIO()
+                pil_img.save(buf, format="WEBP", quality=webp_quality, method=6)
+                pages_webp.append(buf.getvalue())
+        return pages_webp
+
+
+def _r2_put_object(
+    client: httpx.Client,
+    settings,
+    key: str,
+    data: bytes,
+    *,
+    content_type: str,
+    cache_control: str = "public, max-age=604800",
+) -> None:
     host = f"{settings.R2_ACCOUNT_ID.strip()}.r2.cloudflarestorage.com"
     bucket = settings.R2_BUCKET.strip()
     encoded_key = "/".join(urllib.parse.quote(p, safe="") for p in key.split("/"))
@@ -444,10 +506,56 @@ def _r2_upload(client: httpx.Client, settings, key: str, data: bytes) -> None:
         secret_key=settings.R2_SECRET_ACCESS_KEY.strip(),
         payload=data,
     )
-    hdrs["Content-Type"] = "application/pdf"
-    hdrs["Cache-Control"] = "public, max-age=604800"
+    hdrs["Content-Type"] = content_type
+    hdrs["Cache-Control"] = cache_control
     r = client.put(f"https://{host}{uri}", headers=hdrs, content=data)
     r.raise_for_status()
+
+
+def _r2_upload(client: httpx.Client, settings, key: str, data: bytes) -> None:
+    _r2_put_object(client, settings, key, data, content_type="application/pdf")
+
+
+def build_and_upload_webp_pages(
+    settings,
+    *,
+    kind: str,
+    item_id: int,
+    raw_pdf: bytes,
+    client: httpx.Client,
+    objs: dict[str, int],
+    dry_run: bool,
+) -> tuple[int, float]:
+    """Generates per-page WebP images + manifest.json in R2 (idempotent per existing page key)."""
+    prefix = "book_pages" if kind == "book" else "exam_pages"
+    pages = _extract_or_render_pages_webp(raw_pdf)
+    total_kb = sum(len(p) for p in pages) / 1024.0
+    print(f"    -> generated {len(pages)} WebP pages ({total_kb / 1024.0:.2f} MB total, avg {total_kb / max(1, len(pages)):.0f} KB/page)", flush=True)
+
+    if dry_run:
+        return len(pages), total_kb
+
+    for idx, webp_bytes in enumerate(pages, start=1):
+        page_key = f"{prefix}/{item_id}/page_{idx:04d}.webp"
+        _r2_put_object(client, settings, page_key, webp_bytes, content_type="image/webp")
+        if idx % 20 == 0 or idx == len(pages):
+            print(f"    -> uploaded WebP page {idx}/{len(pages)}", flush=True)
+
+    import json
+
+    manifest_bytes = json.dumps(
+        {"version": 1, "format": "webp", "total_pages": len(pages)}
+    ).encode("utf-8")
+    _r2_put_object(
+        client,
+        settings,
+        f"{prefix}/{item_id}/manifest.json",
+        manifest_bytes,
+        content_type="application/json",
+        cache_control="public, max-age=3600",
+    )
+    _ = objs
+    return len(pages), total_kb
 
 
 def run_optimize(
@@ -459,6 +567,7 @@ def run_optimize(
     min_mb: float,
     dry_run: bool,
     save_sample_path: str | None,
+    webp_pages: bool = False,
 ) -> None:
     objs = list_r2_objects(settings)
     conn = pymysql.connect(
@@ -529,6 +638,17 @@ def run_optimize(
                 out_file.write_bytes(opt)
                 print(f"  -> Saved sample output to {out_file}")
 
+            if webp_pages:
+                build_and_upload_webp_pages(
+                    settings,
+                    kind=kind,
+                    item_id=item_id,
+                    raw_pdf=opt if len(opt) < len(raw) else raw,
+                    client=client,
+                    objs=objs,
+                    dry_run=dry_run,
+                )
+
             total_before += len(raw)
             if len(opt) >= len(raw) * 0.98 and not linearized:
                 print("  -> Already compact; skipping upload.")
@@ -573,6 +693,7 @@ def main() -> None:
     parser.add_argument("--min-mb", type=float, default=2.0, help="Minimum PDF size in MB to optimize.")
     parser.add_argument("--dry-run", action="store_true", help="Compress locally without uploading to R2.")
     parser.add_argument("--save-sample", type=str, default=None, help="Optional path to save optimized PDF locally.")
+    parser.add_argument("--webp-pages", action="store_true", help="Also generate & upload per-page WebP images + manifest.json.")
     args = parser.parse_args()
 
     settings = get_settings()
@@ -592,6 +713,7 @@ def main() -> None:
         min_mb=args.min_mb,
         dry_run=args.dry_run,
         save_sample_path=args.save_sample,
+        webp_pages=args.webp_pages,
     )
 
 

@@ -1,3 +1,5 @@
+import json
+import time
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
@@ -189,6 +191,115 @@ async def get_book_pdf(
         default_ct="application/pdf",
         not_found_msg="PDF not found.",
         range_header=range_hdr,
+    )
+
+
+class PagesManifestResponse(BaseModel):
+    mode: str  # "webp" | "pdf"
+    total_pages: int
+
+
+_MANIFEST_CACHE: dict[str, tuple[float, int | None]] = {}
+_MANIFEST_TTL_SECONDS = 300.0
+
+
+async def _get_webp_manifest_pages(prefix: str, item_id: int) -> int | None:
+    key = f"{prefix}/{item_id}/manifest.json"
+    now = time.monotonic()
+    cached = _MANIFEST_CACHE.get(key)
+    if cached is not None and (now - cached[0]) < _MANIFEST_TTL_SECONDS:
+        return cached[1]
+
+    fetched = await fetch_r2_object(key)
+    total: int | None = None
+    if fetched is not None:
+        try:
+            data = json.loads(fetched[0].decode("utf-8"))
+            n = int(data.get("total_pages", 0))
+            if n > 0:
+                total = n
+        except Exception:
+            total = None
+    _MANIFEST_CACHE[key] = (now, total)
+    return total
+
+
+async def _serve_fast_page_image(
+    *,
+    prefix: str,
+    item_id: int,
+    page_number: int,
+    request: Request,
+    origin: str | None,
+):
+    if page_number < 1 or page_number > 2000:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Page not found.")
+    key = f"{prefix}/{item_id}/page_{page_number:04d}.webp"
+    if origin or request.method == "HEAD":
+        return await proxy_r2_pdf_response(
+            key,
+            method=request.method,
+            default_content_type="image/webp",
+        )
+    direct = generate_presigned_r2_url(key, expires_in=3600)
+    if direct:
+        return RedirectResponse(url=direct, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
+    return await _serve_media(key, default_ct="image/webp", not_found_msg="Page image not found.")
+
+
+@router.get("/books/{book_id}/pages-manifest", response_model=PagesManifestResponse)
+async def get_book_pages_manifest(book_id: int, db: Annotated[AsyncSession, Depends(get_db)]):
+    res = await db.execute(select(Book).where(Book.id == book_id))
+    book = res.scalar_one_or_none()
+    if not book:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Book not found.")
+    total_webp = await _get_webp_manifest_pages("book_pages", book_id)
+    if total_webp:
+        return PagesManifestResponse(mode="webp", total_pages=total_webp)
+    return PagesManifestResponse(mode="pdf", total_pages=book.page_count or 0)
+
+
+@router.api_route("/books/{book_id}/pages/{page_number}/image", methods=["GET", "HEAD"])
+async def get_book_page_image(
+    book_id: int,
+    page_number: int,
+    request: Request,
+    origin: Annotated[str | None, Header(alias="Origin")] = None,
+):
+    return await _serve_fast_page_image(
+        prefix="book_pages",
+        item_id=book_id,
+        page_number=page_number,
+        request=request,
+        origin=origin,
+    )
+
+
+@router.get("/exams/{exam_id}/pages-manifest", response_model=PagesManifestResponse)
+async def get_exam_pages_manifest(exam_id: int, db: Annotated[AsyncSession, Depends(get_db)]):
+    res = await db.execute(select(Exam).where(Exam.id == exam_id))
+    exam = res.scalar_one_or_none()
+    if not exam:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Exam not found.")
+    total_webp = await _get_webp_manifest_pages("exam_pages", exam_id)
+    if total_webp:
+        return PagesManifestResponse(mode="webp", total_pages=total_webp)
+    return PagesManifestResponse(mode="pdf", total_pages=0)
+
+
+@router.api_route("/exams/{exam_id}/pages/{page_number}/image", methods=["GET", "HEAD"])
+async def get_exam_page_image(
+    exam_id: int,
+    page_number: int,
+    request: Request,
+    origin: Annotated[str | None, Header(alias="Origin")] = None,
+):
+    return await _serve_fast_page_image(
+        prefix="exam_pages",
+        item_id=exam_id,
+        page_number=page_number,
+        request=request,
+        origin=origin,
     )
 
 
